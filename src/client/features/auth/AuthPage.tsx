@@ -148,7 +148,7 @@ export function AuthMethodChooser({
   );
 }
 
-function GoogleLogo() {
+export function GoogleLogo() {
   return (
     <svg aria-hidden="true" viewBox="0 0 18 18">
       <path

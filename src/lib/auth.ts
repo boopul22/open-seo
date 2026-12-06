@@ -27,6 +27,7 @@ import {
 } from "@/lib/auth-turnstile";
 import { resolveSignInHostedOrganization } from "@/server/auth/default-hosted-organization";
 import { onInvitationAccepted } from "@/server/auth/invited-member";
+import { isSelfHostGoogleSignInConfigured } from "@/server/auth/self-host-google-sign-in";
 import { AuthRepository } from "@/server/auth/repositories/AuthRepository";
 import { GoogleAccountService } from "@/server/features/google/GoogleAccountService";
 import { assertStandaloneSignUpOpen } from "@/server/standalone/sign-up";
@@ -552,11 +553,27 @@ function getHostedSecret() {
 }
 
 function getSocialProviders() {
-  // Google social login is hosted-only. Self-hosted builds the auth instance
-  // for sessions and for the token-encryption secret that Search Console /
-  // Analytics grants use (googleOAuth.ts) — so it must NOT require the
-  // social-login config here, otherwise getAuth() construction would be coupled
-  // to Google creds rather than just BETTER_AUTH_SECRET.
+  // Password mode (self-hosted accounts) offers Google sign-in only when the
+  // operator configured Google OAuth, and only for accounts that already
+  // exist: disableSignUp keeps registration closed to the first visitor and
+  // invitations (src/server/standalone/sign-up.ts). Google verifies the email,
+  // so Better Auth links it to the existing account with that address.
+  if (getAuthMode(env.AUTH_MODE) === "password") {
+    return isSelfHostGoogleSignInConfigured(env)
+      ? {
+          google: {
+            ...getGoogleSocialProviderConfig(),
+            disableSignUp: true,
+          },
+        }
+      : {};
+  }
+
+  // Other self-hosted modes build the auth instance for sessions and for the
+  // token-encryption secret that Search Console / Analytics grants use
+  // (googleOAuth.ts) — so they must NOT require the social-login config here,
+  // otherwise getAuth() construction would be coupled to Google creds rather
+  // than just BETTER_AUTH_SECRET.
   if (!isHostedAuthMode(env.AUTH_MODE)) {
     return {};
   }

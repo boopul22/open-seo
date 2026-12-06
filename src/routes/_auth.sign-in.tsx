@@ -6,6 +6,7 @@ import { Btn } from "@/client/components/optic";
 import {
   AuthPageCard,
   AuthMethodChooser,
+  GoogleLogo,
   TermsAgreementNotice,
   authRedirectSearchSchema,
   useAuthPageState,
@@ -79,6 +80,9 @@ function SignInPage() {
     enabled: emailOnly,
   });
   const firstAccount = signUpStatus.data?.firstAccount === true;
+  // Self-hosted with Google OAuth configured: existing accounts can also
+  // continue with Google (src/server/auth/self-host-google-sign-in.ts).
+  const selfHostGoogle = emailOnly && signUpStatus.data?.googleSignIn === true;
   useEffect(() => {
     if (!firstAccount) return;
     void navigate({
@@ -209,6 +213,25 @@ function SignInPage() {
         </>
       ) : (
         <form.AppForm>
+          {selfHostGoogle ? (
+            <div className="mb-4 flex flex-col gap-3">
+              <Btn
+                size="lg"
+                className="o-auth-google w-full"
+                onClick={() => void google.start()}
+                disabled={google.isStarting}
+                icon={<GoogleLogo />}
+              >
+                {google.isStarting
+                  ? "Opening Google..."
+                  : "Continue with Google"}
+              </Btn>
+              {google.error ? (
+                <p className="o-auth-error">{google.error}</p>
+              ) : null}
+              <p className="o-auth-foot text-center">or sign in with email</p>
+            </div>
+          ) : null}
           <form.Form className="space-y-4">
             <form.AppField name="email">
               {(field) => (

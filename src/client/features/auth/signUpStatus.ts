@@ -4,11 +4,13 @@ import { z } from "zod";
 const signUpStatusSchema = z.object({
   firstAccount: z.boolean(),
   chatGptSignIn: z.boolean(),
+  googleSignIn: z.boolean().catch(false),
 });
 
 // Whether this standalone installation still has no account, so the auth
 // pages can offer to create the administrator's, and whether to show
-// "Continue with ChatGPT" (src/routes/api/sign-up-status.ts).
+// "Continue with ChatGPT", and whether a self-hosted installation offers
+// "Continue with Google" (src/routes/api/sign-up-status.ts).
 export const signUpStatusQueryOptions = () =>
   queryOptions({
     queryKey: ["sign-up-status"],
