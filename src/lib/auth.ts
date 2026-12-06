@@ -30,7 +30,10 @@ import { onInvitationAccepted } from "@/server/auth/invited-member";
 import { isSelfHostGoogleSignInConfigured } from "@/server/auth/self-host-google-sign-in";
 import { AuthRepository } from "@/server/auth/repositories/AuthRepository";
 import { GoogleAccountService } from "@/server/features/google/GoogleAccountService";
-import { assertStandaloneSignUpOpen } from "@/server/standalone/sign-up";
+import {
+  assertStandaloneSignUpOpen,
+  isStandaloneSignUpOpen,
+} from "@/server/standalone/sign-up";
 import {
   assertChatGptSignInOffered,
   assertChatGptSignUpEmailVerified,
@@ -402,6 +405,20 @@ function createAuth() {
           // throwaway-inbox domains before the user row is created. Self-hosted
           // has no shared credit pool to protect, so it's left untouched.
           before: async (user, ctx) => {
+            // Self-hosted registration is closed except for the first account
+            // and invited addresses. The email form checks that in the before
+            // hook (with the operator command's bypass); Google sign-up is
+            // checked here, against the email Google verified.
+            if (
+              standalone &&
+              ctx?.path !== "/sign-up/email" &&
+              !(await isStandaloneSignUpOpen(user.email))
+            ) {
+              throw new APIError("FORBIDDEN", {
+                message:
+                  "Registration is closed. Ask an administrator for an invitation.",
+              });
+            }
             if (!isHostedAuthMode(env.AUTH_MODE)) {
               return { data: user };
             }
@@ -553,18 +570,14 @@ function getHostedSecret() {
 }
 
 function getSocialProviders() {
-  // Password mode (self-hosted accounts) offers Google sign-in only when the
-  // operator configured Google OAuth, and only for accounts that already
-  // exist: disableSignUp keeps registration closed to the first visitor and
-  // invitations (src/server/standalone/sign-up.ts). Google verifies the email,
-  // so Better Auth links it to the existing account with that address.
+  // Password mode (self-hosted accounts) offers Google sign-in once the
+  // operator configured Google OAuth. Google verifies the email, so Better
+  // Auth links it to an existing account with that address; a new account is
+  // allowed only where the email form allows one (the user create hook).
   if (getAuthMode(env.AUTH_MODE) === "password") {
     return isSelfHostGoogleSignInConfigured(env)
       ? {
-          google: {
-            ...getGoogleSocialProviderConfig(),
-            disableSignUp: true,
-          },
+          google: getGoogleSocialProviderConfig(),
         }
       : {};
   }

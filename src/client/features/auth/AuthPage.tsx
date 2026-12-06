@@ -148,7 +148,32 @@ export function AuthMethodChooser({
   );
 }
 
-export function GoogleLogo() {
+/** "Continue with Google" above a self-hosted installation's email form. */
+export function SelfHostGoogleButton({
+  google,
+  action,
+}: {
+  google: SocialAuth;
+  action: "sign in" | "sign up";
+}) {
+  return (
+    <div className="mb-4 flex flex-col gap-3">
+      <Btn
+        size="lg"
+        className="o-auth-google w-full"
+        onClick={() => void google.start()}
+        disabled={google.isStarting}
+        icon={<GoogleLogo />}
+      >
+        {google.isStarting ? "Opening Google..." : "Continue with Google"}
+      </Btn>
+      {google.error ? <p className="o-auth-error">{google.error}</p> : null}
+      <p className="o-auth-foot text-center">or {action} with email</p>
+    </div>
+  );
+}
+
+function GoogleLogo() {
   return (
     <svg aria-hidden="true" viewBox="0 0 18 18">
       <path

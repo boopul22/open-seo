@@ -7,6 +7,7 @@ import { Btn } from "@/client/components/optic";
 import {
   AuthPageCard,
   AuthMethodChooser,
+  SelfHostGoogleButton,
   TermsAgreementNotice,
   authRedirectSearchSchema,
   useAuthPageState,
@@ -105,7 +106,7 @@ function SignUpPage() {
     });
     void google.start();
   }, [google, isHostedMode, navigate, search]);
-  // The standalone Docker edition: no Google, no email verification, and the
+  // The standalone Docker edition: no email verification, and the
   // server accepts a sign-up only for the first account or an invited address
   // (src/server/standalone/sign-up.ts).
   const standalone = isBetterAuthMode && !isHostedMode;
@@ -115,6 +116,12 @@ function SignUpPage() {
     enabled: standalone,
   });
   const firstAccount = signUpStatus.data?.firstAccount === true;
+  // Google sign-up follows the same rule as the email form: the first account
+  // or an invited address (checked again on the server).
+  const selfHostGoogle =
+    standalone &&
+    signUpStatus.data?.googleSignIn === true &&
+    (firstAccount || invited);
   const emailFormVisible = showEmailForm || standalone;
 
   // Turnstile is active only in hosted mode with a configured site key.
@@ -314,6 +321,9 @@ function SignUpPage() {
         </>
       ) : (
         <form.AppForm>
+          {selfHostGoogle ? (
+            <SelfHostGoogleButton google={google} action="sign up" />
+          ) : null}
           <form.Form className="space-y-4">
             <form.AppField name="email">
               {(field) => (

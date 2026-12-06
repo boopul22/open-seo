@@ -6,7 +6,7 @@ import { Btn } from "@/client/components/optic";
 import {
   AuthPageCard,
   AuthMethodChooser,
-  GoogleLogo,
+  SelfHostGoogleButton,
   TermsAgreementNotice,
   authRedirectSearchSchema,
   useAuthPageState,
@@ -214,23 +214,7 @@ function SignInPage() {
       ) : (
         <form.AppForm>
           {selfHostGoogle ? (
-            <div className="mb-4 flex flex-col gap-3">
-              <Btn
-                size="lg"
-                className="o-auth-google w-full"
-                onClick={() => void google.start()}
-                disabled={google.isStarting}
-                icon={<GoogleLogo />}
-              >
-                {google.isStarting
-                  ? "Opening Google..."
-                  : "Continue with Google"}
-              </Btn>
-              {google.error ? (
-                <p className="o-auth-error">{google.error}</p>
-              ) : null}
-              <p className="o-auth-foot text-center">or sign in with email</p>
-            </div>
+            <SelfHostGoogleButton google={google} action="sign in" />
           ) : null}
           <form.Form className="space-y-4">
             <form.AppField name="email">
