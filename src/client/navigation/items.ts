@@ -10,6 +10,7 @@ import {
   LinkIcon,
   MapPinIcon,
   ChatCenteredIcon,
+  GaugeIcon,
   MagnifyingGlassIcon,
   TrendUpIcon,
 } from "@phosphor-icons/react";
@@ -49,6 +50,11 @@ const projectNavItems = [
     to: "/p/$projectId/search-performance" as const,
     label: "GSC Insights",
     icon: GoogleGlyphMuted,
+  },
+  {
+    to: "/p/$projectId/web-vitals" as const,
+    label: "Web Vitals",
+    icon: GaugeIcon,
   },
   {
     to: "/p/$projectId/domain" as const,
@@ -154,6 +160,7 @@ export function getProjectNavGroups(projectId: string) {
         byPath("/p/$projectId/local-seo"),
         byPath("/p/$projectId/saved"),
         byPath("/p/$projectId/audit"),
+        byPath("/p/$projectId/web-vitals"),
       ],
     },
     {

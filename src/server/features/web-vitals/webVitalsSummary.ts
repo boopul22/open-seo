@@ -128,7 +128,9 @@ function summarizeCrux(rows: CruxRow[], regressions: Regression[]) {
           periodEnd: latest.periodEnd,
           previousP75: previous?.p75 ?? null,
           previousRating: previous ? rateMetric(metric, previous.p75) : null,
-          change: previous ? latest.p75 - previous.p75 : null,
+          change: previous
+            ? Number((latest.p75 - previous.p75).toFixed(3))
+            : null,
           regression,
           trend: points.map((point) => ({
             periodEnd: point.periodEnd,

@@ -274,7 +274,16 @@ async function listPsiResults(runIds: string[]) {
   }));
 }
 
+async function countPsiResults(runId: string) {
+  const rows = await db
+    .select({ id: webVitalsPsiResults.id })
+    .from(webVitalsPsiResults)
+    .where(eq(webVitalsPsiResults.runId, runId));
+  return rows.length;
+}
+
 export const WebVitalsRepository = {
+  countPsiResults,
   listPages,
   insertPage,
   deletePage,

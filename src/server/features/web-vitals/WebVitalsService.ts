@@ -126,7 +126,18 @@ async function getOverview(scope: ProjectScope, weeks = 26) {
       : [],
   });
   const lastRun = runs[0] ?? null;
+  const running =
+    lastRun?.status === "running" &&
+    Date.parse(lastRun.startedAt) >= Date.now() - STALE_RUN_MS;
+  // Progress of a running check, in PageSpeed calls (two per page).
+  const runProgress = running
+    ? {
+        done: await WebVitalsRepository.countPsiResults(lastRun.id),
+        total: (pages.length + 1) * 2,
+      }
+    : null;
   return {
+    runProgress,
     keyConfigured,
     domain: project.domain,
     homeUrl: project.domain ? homePageUrl(project.domain) : null,
@@ -136,8 +147,7 @@ async function getOverview(scope: ProjectScope, weeks = 26) {
       id: lastRun.id,
       trigger: lastRun.trigger,
       status:
-        lastRun.status === "running" &&
-        Date.parse(lastRun.startedAt) < Date.now() - STALE_RUN_MS
+        lastRun.status === "running" && !running
           ? ("failed" as const)
           : lastRun.status,
       startedAt: lastRun.startedAt,

@@ -28,6 +28,7 @@ import { SearchPanel } from "./SearchPanel";
 import { Ga4Card } from "./Ga4Card";
 import { RankingsPanel } from "./RankingsPanel";
 import { SiteHealthPanel } from "./SiteHealthPanel";
+import { WebVitalsDashboardCard } from "@/client/features/web-vitals/WebVitalsDashboardCard";
 import { DashboardLinkActivity } from "./DashboardLinkActivity";
 import { DashboardKeywords } from "./DashboardKeywords";
 import { DashboardBacklinks } from "./DashboardBacklinks";
@@ -190,6 +191,7 @@ export function DashboardPage({
               retrying={overviewQuery.isFetching}
               onRetry={() => void overviewQuery.refetch()}
             />
+            <WebVitalsDashboardCard projectId={projectId} />
             {activation.domain ? (
               <DashboardLinkActivity
                 projectId={projectId}
