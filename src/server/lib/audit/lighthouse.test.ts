@@ -1,9 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const createDataforseoClientMock = vi.hoisted(() => vi.fn());
+const getGoogleApiKeyMock = vi.hoisted(() => vi.fn());
+const fetchPsiRawMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/server/lib/dataforseo", () => ({
   createDataforseoClient: createDataforseoClientMock,
+}));
+vi.mock("@/server/features/web-vitals/webVitalsRun", () => ({
+  getGoogleApiKey: getGoogleApiKeyMock,
+}));
+vi.mock("@/server/features/web-vitals/googleSpeedClient", () => ({
+  fetchPsiRaw: fetchPsiRawMock,
 }));
 
 vi.mock("@/server/lib/r2", () => ({
@@ -82,42 +90,59 @@ describe("selectLighthouseSample", () => {
 });
 
 describe("fetchLighthouseResult", () => {
-  const billingCustomer = {
-    userId: "user-1",
-    userEmail: "test@example.com",
-    organizationId: "org-1",
-  };
+  beforeEach(() => {
+    getGoogleApiKeyMock.mockResolvedValue("test-key");
+  });
 
-  it("does not retry an ambiguous generic failure", async () => {
-    const live = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("temporary failure"))
-      .mockResolvedValueOnce({
-        scores: {
-          performance: 90,
-          accessibility: 91,
-          "best-practices": 92,
-          seo: 93,
+  it("runs Lighthouse through PageSpeed Insights, never DataForSEO", async () => {
+    fetchPsiRawMock.mockResolvedValue({
+      lighthouseResult: {
+        finalUrl: "https://example.com/",
+        lighthouseVersion: "13.0.0",
+        categories: {
+          performance: { score: 0.9 },
+          accessibility: { score: 0.91 },
+          "best-practices": { score: 0.92 },
+          seo: { score: 0.93 },
         },
-        metrics: {
-          largestContentfulPaint: { numericValue: 1000 },
-          cumulativeLayoutShift: { numericValue: 0.01 },
-          interactionToNextPaint: { numericValue: 100 },
-          serverResponseTime: { numericValue: 200 },
+        audits: {
+          "largest-contentful-paint": { numericValue: 1000 },
+          "cumulative-layout-shift": { numericValue: 0.01 },
         },
-      });
-    createDataforseoClientMock.mockReturnValue({
-      lighthouse: { live },
+      },
     });
 
     const fetched = await fetchLighthouseResult(
       "https://example.com/",
       "page-1",
       "desktop",
-      billingCustomer,
     );
 
-    expect(live).toHaveBeenCalledOnce();
-    expect(fetched.result.errorMessage).toBe("temporary failure");
+    expect(createDataforseoClientMock).not.toHaveBeenCalled();
+    expect(fetched.result).toMatchObject({
+      performanceScore: 90,
+      seoScore: 93,
+      lcpMs: 1000,
+    });
+    expect(fetched.result.errorMessage).toBeUndefined();
+    expect(JSON.parse(fetched.payloadJson ?? "{}")).toMatchObject({
+      source: "google-psi",
+    });
+  });
+
+  it("skips the check without a Google key instead of falling back", async () => {
+    getGoogleApiKeyMock.mockResolvedValue(null);
+
+    const fetched = await fetchLighthouseResult(
+      "https://example.com/",
+      "page-1",
+      "mobile",
+    );
+
+    expect(fetchPsiRawMock).not.toHaveBeenCalled();
+    expect(createDataforseoClientMock).not.toHaveBeenCalled();
+    expect(fetched.result.errorMessage).toBe(
+      "Google API key not set: Lighthouse check skipped",
+    );
   });
 });

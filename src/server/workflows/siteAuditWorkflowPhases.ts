@@ -195,7 +195,6 @@ export async function runLighthousePhase(
   const {
     auditId,
     workflowInstanceId,
-    billingCustomer,
     projectId,
     startUrl,
     config,
@@ -236,8 +235,8 @@ export async function runLighthousePhase(
           LIGHTHOUSE_FETCH_STEP,
           () =>
             Promise.all([
-              fetchLighthouseResult(url, pageId, "mobile", billingCustomer),
-              fetchLighthouseResult(url, pageId, "desktop", billingCustomer),
+              fetchLighthouseResult(url, pageId, "mobile"),
+              fetchLighthouseResult(url, pageId, "desktop"),
             ]),
         ),
       ),

@@ -3,14 +3,17 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // Owner rule: page speed and CrUX data come only from Google's APIs. The
-// weekly check (this folder, its workflow and the Web Vitals tab) must never
-// import or call the DataForSEO client.
+// weekly check (this folder, its workflow and the Web Vitals tab) and the site
+// audit's Lighthouse step must never import or call the DataForSEO client.
 const ROOTS = [
   "src/server/features/web-vitals",
   "src/server/workflows/WebVitalsWorkflow.ts",
   "src/serverFunctions/webVitals.ts",
   "src/server/mcp/tools/get-web-vitals.ts",
   "src/client/features/web-vitals",
+  // The site audit's Lighthouse step runs through PageSpeed Insights too.
+  "src/server/lib/audit/lighthouse.ts",
+  "src/server/lib/audit/psiLighthouse.ts",
 ];
 
 function sourceFiles(path: string): string[] {

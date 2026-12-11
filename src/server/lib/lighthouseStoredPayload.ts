@@ -56,7 +56,8 @@ const storedLighthouseIssueSchema = z.object({
 
 export const storedLighthousePayloadSchema = z.object({
   version: z.literal(2),
-  source: z.literal("dataforseo-lighthouse"),
+  // Site audits since the switch to Google PageSpeed Insights store "google-psi".
+  source: z.enum(["dataforseo-lighthouse", "google-psi"]),
   hasIssueDetails: z.boolean(),
   metadata: z.object({
     requestedUrl: z.string(),
