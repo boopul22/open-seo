@@ -192,13 +192,7 @@ export async function runLighthousePhase(
   step: WorkflowStep,
   params: LighthousePhaseParams,
 ) {
-  const {
-    auditId,
-    workflowInstanceId,
-    projectId,
-    startUrl,
-    config,
-  } = params;
+  const { auditId, workflowInstanceId, projectId, startUrl, config } = params;
   if (config.lighthouseStrategy === "none") return;
 
   const lighthouseWork = await selectLighthousePages({
