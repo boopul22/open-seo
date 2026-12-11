@@ -5,7 +5,6 @@ import {
   eq,
   gt,
   gte,
-  inArray,
   isNotNull,
   isNull,
   sql,
@@ -28,7 +27,11 @@ type CruxScope = "origin" | "page";
 
 async function listPages(projectId: string) {
   return db
-    .select({ id: webVitalsPages.id, url: webVitalsPages.url })
+    .select({
+      id: webVitalsPages.id,
+      url: webVitalsPages.url,
+      source: webVitalsPages.source,
+    })
     .from(webVitalsPages)
     .where(eq(webVitalsPages.projectId, projectId))
     .orderBy(asc(webVitalsPages.createdAt));
@@ -41,6 +44,7 @@ async function insertPage(projectId: string, url: string) {
     .onConflictDoNothing();
 }
 
+/** Removes a page added by hand; sitemap pages follow the sitemap. */
 async function deletePage(projectId: string, pageId: string) {
   await db
     .delete(webVitalsPages)
@@ -48,6 +52,7 @@ async function deletePage(projectId: string, pageId: string) {
       and(
         eq(webVitalsPages.projectId, projectId),
         eq(webVitalsPages.id, pageId),
+        eq(webVitalsPages.source, "manual"),
       ),
     );
 }
@@ -194,7 +199,11 @@ async function upsertCruxPoints(input: {
   }
 }
 
-async function listCruxPoints(projectId: string, sinceDate: string) {
+async function listCruxPoints(
+  projectId: string,
+  scope: CruxScope,
+  sinceDate: string,
+) {
   return db
     .select({
       scope: webVitalsCruxMetrics.scope,
@@ -211,6 +220,7 @@ async function listCruxPoints(projectId: string, sinceDate: string) {
     .where(
       and(
         eq(webVitalsCruxMetrics.projectId, projectId),
+        eq(webVitalsCruxMetrics.scope, scope),
         gte(webVitalsCruxMetrics.periodEnd, sinceDate),
       ),
     )
@@ -253,27 +263,6 @@ async function insertPsiResult(input: {
   ]);
 }
 
-async function listPsiResults(runIds: string[]) {
-  if (runIds.length === 0) return [];
-  const results = await db
-    .select()
-    .from(webVitalsPsiResults)
-    .where(inArray(webVitalsPsiResults.runId, runIds));
-  const resultIds = results.map((r) => r.id);
-  const opportunities =
-    resultIds.length === 0
-      ? []
-      : await db
-          .select()
-          .from(webVitalsPsiOpportunities)
-          .where(inArray(webVitalsPsiOpportunities.resultId, resultIds))
-          .orderBy(asc(webVitalsPsiOpportunities.position));
-  return results.map((result) => ({
-    ...result,
-    opportunities: opportunities.filter((o) => o.resultId === result.id),
-  }));
-}
-
 async function countPsiResults(runId: string) {
   const rows = await db
     .select({ id: webVitalsPsiResults.id })
@@ -298,5 +287,4 @@ export const WebVitalsRepository = {
   upsertCruxPoints,
   listCruxPoints,
   insertPsiResult,
-  listPsiResults,
 };

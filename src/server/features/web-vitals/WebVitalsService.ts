@@ -1,14 +1,17 @@
 import { env } from "cloudflare:workers";
+import { sort } from "remeda";
 import { AppError } from "@/server/lib/errors";
 import { startWorkflow } from "@/server/lib/startWorkflow";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import {
-  MAX_EXTRA_PAGES,
+  MAX_PAGES,
   homePageUrl,
   normalizeTrackedPageUrl,
   shiftDate,
+  type PsiStrategy,
 } from "@/shared/web-vitals";
 import { WebVitalsRepository } from "./WebVitalsRepository";
+import { WebVitalsPageQueries } from "./webVitalsPageQueries";
 import { buildWebVitalsSummary } from "./webVitalsSummary";
 import {
   GOOGLE_KEY_MISSING_MESSAGE,
@@ -19,13 +22,18 @@ import {
 } from "./webVitalsRun";
 
 // The weekly Google speed check: Chrome UX Report field data and PageSpeed
-// Insights lab scores, for each project's home page plus up to five pages.
-// Calls only Google's APIs with GOOGLE_PSI_API_KEY; never DataForSEO. The
-// checks run in WebVitalsWorkflow (webVitalsRun.ts has the rate limits).
+// Insights lab scores for every live page of each project's website, found in
+// its sitemaps each run. Calls only Google's APIs with GOOGLE_PSI_API_KEY;
+// never DataForSEO. The checks run in WebVitalsWorkflow (webVitalsRun.ts has
+// the rate limits).
 
-// Run now checks allowed at once across all projects, so manual runs plus the
-// weekly job stay inside the key's per-minute quota.
-const MAX_ACTIVE_RUNS = 2;
+// Runs allowed at once across all projects: the weekly chain (one project at a
+// time) plus two Run now checks, so all of them stay inside the key's quota.
+const MAX_ACTIVE_RUNS = 3;
+// Field data kept for page rows: enough for this week and last week.
+const PAGE_CRUX_DAYS = 45;
+// Grouped fixes listed per device.
+const MAX_FIXES = 15;
 
 interface ProjectScope {
   projectId: string;
@@ -83,10 +91,17 @@ async function runScheduled() {
   }
   const projects = await WebVitalsRepository.listProjectsWithDomain();
   if (projects.length === 0) return;
+  // One chain: each instance checks one project, then starts the next.
   const id = `web-vitals-weekly-${new Date().toISOString().slice(0, 10)}`;
   await startWorkflow(
     env.WEB_VITALS_WORKFLOW,
-    { id, params: { projects: projects.map((p) => ({ projectId: p.id })) } },
+    {
+      id,
+      params: {
+        projects: projects.map((p) => ({ projectId: p.id })),
+        chainKey: id,
+      },
+    },
     "web-vitals",
   );
   console.log(
@@ -96,6 +111,19 @@ async function runScheduled() {
 
 const MAX_TREND_WEEKS = 52;
 
+function groupFixes(
+  rows: Awaited<ReturnType<typeof WebVitalsPageQueries.listFixes>>,
+) {
+  const forStrategy = (strategy: PsiStrategy) =>
+    sort(
+      rows.filter((row) => row.strategy === strategy),
+      (a, b) => b.pages - a.pages || b.savingsMs - a.savingsMs,
+    )
+      .slice(0, MAX_FIXES)
+      .map(({ strategy: _strategy, ...fix }) => fix);
+  return { mobile: forStrategy("mobile"), desktop: forStrategy("desktop") };
+}
+
 /** Latest results, week-over-week changes, regressions and the trend. */
 async function getOverview(scope: ProjectScope, weeks = 26) {
   const project = await loadProject(scope);
@@ -104,26 +132,51 @@ async function getOverview(scope: ProjectScope, weeks = 26) {
     WebVitalsRepository.listPages(project.id),
     WebVitalsRepository.listRecentRuns(project.id, 10),
   ]);
+  const today = new Date().toISOString().slice(0, 10);
   const since = shiftDate(
-    new Date().toISOString().slice(0, 10),
+    today,
     Math.min(Math.max(weeks, 1), MAX_TREND_WEEKS) * 7 + 7,
   );
   // The latest two runs that produced PageSpeed results.
   const completed = runs.filter((run) => run.status !== "running");
-  const psiRows = await WebVitalsRepository.listPsiResults(
+  const withResults = await WebVitalsPageQueries.listRunIdsWithResults(
     completed.map((run) => run.id),
   );
-  const runsWithResults = completed.filter((run) =>
-    psiRows.some((row) => row.runId === run.id && !row.errorMessage),
+  const [latestRun, previousRun] = completed.filter((run) =>
+    withResults.has(run.id),
   );
-  const [latestRun, previousRun] = runsWithResults;
-  const cruxRows = await WebVitalsRepository.listCruxPoints(project.id, since);
+  const [latestPsi, previousPsi, fixRows, originCrux, pageCrux] =
+    await Promise.all([
+      latestRun ? WebVitalsPageQueries.listPsiScores(latestRun.id) : [],
+      previousRun ? WebVitalsPageQueries.listPsiScores(previousRun.id) : [],
+      latestRun ? WebVitalsPageQueries.listFixes(latestRun.id) : [],
+      WebVitalsRepository.listCruxPoints(project.id, "origin", since),
+      WebVitalsRepository.listCruxPoints(
+        project.id,
+        "page",
+        shiftDate(today, PAGE_CRUX_DAYS),
+      ),
+    ]);
+  const homeUrl = project.domain
+    ? (pages.find((page) => page.source === "home")?.url ??
+      homePageUrl(project.domain))
+    : null;
+  const pageList = homeUrl
+    ? [
+        {
+          id: pages.find((page) => page.url === homeUrl)?.id ?? null,
+          url: homeUrl,
+          source: "home" as const,
+        },
+        ...pages.filter((page) => page.url !== homeUrl),
+      ]
+    : [];
   const summary = buildWebVitalsSummary({
-    cruxRows,
-    latestPsi: latestRun ? psiRows.filter((r) => r.runId === latestRun.id) : [],
-    previousPsi: previousRun
-      ? psiRows.filter((r) => r.runId === previousRun.id)
-      : [],
+    cruxRows: [...originCrux, ...pageCrux],
+    latestPsi,
+    previousPsi,
+    pages: pageList,
+    homeUrl,
   });
   const lastRun = runs[0] ?? null;
   const running =
@@ -133,16 +186,15 @@ async function getOverview(scope: ProjectScope, weeks = 26) {
   const runProgress = running
     ? {
         done: await WebVitalsRepository.countPsiResults(lastRun.id),
-        total: (pages.length + 1) * 2,
+        total: lastRun.checksTotal ?? Math.max(pageList.length, 1) * 2,
       }
     : null;
   return {
     runProgress,
     keyConfigured,
     domain: project.domain,
-    homeUrl: project.domain ? homePageUrl(project.domain) : null,
-    pages,
-    maxPages: MAX_EXTRA_PAGES,
+    homeUrl,
+    maxPages: MAX_PAGES,
     lastRun: lastRun && {
       id: lastRun.id,
       trigger: lastRun.trigger,
@@ -156,6 +208,7 @@ async function getOverview(scope: ProjectScope, weeks = 26) {
     },
     psiCheckedAt: latestRun?.startedAt ?? null,
     previousPsiCheckedAt: previousRun?.startedAt ?? null,
+    fixes: groupFixes(fixRows),
     ...summary,
   };
 }
@@ -172,10 +225,10 @@ async function addPage(scope: ProjectScope, input: string) {
   if (normalized.url === homePageUrl(project.domain)) return;
   const pages = await WebVitalsRepository.listPages(project.id);
   if (pages.some((page) => page.url === normalized.url)) return;
-  if (pages.length >= MAX_EXTRA_PAGES) {
+  if (pages.length >= MAX_PAGES) {
     throw new AppError(
       "VALIDATION_ERROR",
-      `Up to ${MAX_EXTRA_PAGES} pages besides the home page.`,
+      `Up to ${MAX_PAGES} pages besides the home page.`,
     );
   }
   await WebVitalsRepository.insertPage(project.id, normalized.url);

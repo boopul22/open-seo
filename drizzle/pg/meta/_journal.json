@@ -393,6 +393,13 @@
       "when": 1796988339935,
       "tag": "0055_web_vitals",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796992276608,
+      "tag": "0056_web_vitals_all_pages",
+      "breakpoints": true
     }
   ]
 }

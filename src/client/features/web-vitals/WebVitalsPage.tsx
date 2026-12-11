@@ -15,13 +15,17 @@ import {
 } from "@/client/components/optic";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { runWebVitalsNow } from "@/serverFunctions/webVitals";
-import { FixesPanel, PagesPanel } from "./WebVitalsPagesPanel";
+import { FixesPanel } from "./WebVitalsFixesPanel";
+import { PagesPanel } from "./WebVitalsPagesPanel";
 import { OriginSummary, TrendPanel } from "./WebVitalsOrigin";
 import {
   webVitalsQueryOptions,
   type Device,
   type Overview,
 } from "./webVitalsQueries";
+
+// Regressions listed before the rest are summed up.
+const MAX_REGRESSIONS = 20;
 
 export function WebVitalsPage({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
@@ -74,7 +78,7 @@ export function WebVitalsPage({ projectId }: { projectId: string }) {
       head={
         <PageHead
           title="Web Vitals"
-          description="Real-user speed from Google's Chrome UX Report and PageSpeed Insights scores, checked every Monday."
+          description="Real-user speed from Google's Chrome UX Report and PageSpeed Insights scores for every live page, checked automatically every Monday."
           actions={
             <div className="o-wv-head-actions">
               {overview?.keyConfigured &&
@@ -195,9 +199,10 @@ function WebVitalsBody({
       <Panel>
         {running ? (
           <SectionMessage icon={GaugeIcon} title="Checking your pages">
-            Google's field data comes first, then a PageSpeed Insights run per
-            page and device. Results appear here as they land, usually within a
-            few minutes.
+            The check reads your sitemaps to find every live page, then gets
+            Google's field data and a PageSpeed Insights run per page and
+            device. A large site takes an hour or more; results appear here when
+            it finishes.
           </SectionMessage>
         ) : (
           <SectionMessage
@@ -209,9 +214,9 @@ function WebVitalsBody({
               </Btn>
             }
           >
-            The first check runs automatically on Monday. Run it now to see how
-            fast {overview.domain} is for real Chrome users, with six months of
-            history.
+            Every live page of {overview.domain} is found in its sitemaps and
+            checked automatically each Monday. Run it now to see how fast the
+            site is for real Chrome users, with six months of history.
           </SectionMessage>
         )}
       </Panel>
@@ -226,12 +231,18 @@ function WebVitalsBody({
             count={overview.regressions.length}
           />
           <ul className="o-wv-reg-list">
-            {overview.regressions.map((r) => (
+            {overview.regressions.slice(0, MAX_REGRESSIONS).map((r) => (
               <li key={r.message}>
                 <WarningIcon aria-hidden />
                 {r.message}
               </li>
             ))}
+            {overview.regressions.length > MAX_REGRESSIONS ? (
+              <li>
+                And {overview.regressions.length - MAX_REGRESSIONS} more. Sort
+                the pages table to find them.
+              </li>
+            ) : null}
           </ul>
         </Panel>
       ) : null}

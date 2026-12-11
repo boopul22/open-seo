@@ -18,8 +18,9 @@ import { projects } from "./app.schema";
 
 const isoNow = sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`;
 
-// Pages checked besides the home page, which every project with a domain
-// checks without a row here. At most 5 per project (enforced by the service).
+// Every page the check covers. Each run reads the site's sitemaps first:
+// "home" and "sitemap" rows are kept in step with them automatically (a page
+// that leaves the sitemap is dropped), "manual" rows are pages added by hand.
 export const webVitalsPages = sqliteTable(
   "web_vitals_pages",
   {
@@ -28,6 +29,9 @@ export const webVitalsPages = sqliteTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     url: text("url").notNull(),
+    source: text("source", { enum: ["home", "sitemap", "manual"] })
+      .notNull()
+      .default("manual"),
     createdAt: text("created_at").notNull().default(isoNow),
   },
   (table) => [
@@ -50,6 +54,8 @@ export const webVitalsRuns = sqliteTable(
       .notNull()
       .default("running"),
     errorMessage: text("error_message"),
+    // PageSpeed checks the run will make (pages x 2), set once pages are found.
+    checksTotal: integer("checks_total"),
     startedAt: text("started_at").notNull().default(isoNow),
     completedAt: text("completed_at"),
   },

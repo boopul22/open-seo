@@ -22,16 +22,25 @@ const psi = (performance: number | null, seo = 100): PsiRow => ({
   strategy: "mobile",
   createdAt: "2026-12-07T00:30:00Z",
   errorMessage: null,
-  opportunities: [],
   performance,
   seo,
   accessibility: 90,
   bestPractices: 90,
 });
 
+const HOME = "https://example.com/";
+const summarize = (
+  input: Omit<Parameters<typeof buildWebVitalsSummary>[0], "pages" | "homeUrl">,
+) =>
+  buildWebVitalsSummary({
+    ...input,
+    pages: [{ id: null, url: HOME, source: "home" }],
+    homeUrl: HOME,
+  });
+
 describe("buildWebVitalsSummary", () => {
   it("compares the latest CrUX point with the one a week earlier and flags good → needs improvement", () => {
-    const summary = buildWebVitalsSummary({
+    const summary = summarize({
       // Daily refreshes in between are skipped: 12-08 is under 6 days old.
       cruxRows: [
         crux("2026-12-01", 2300),
@@ -57,7 +66,7 @@ describe("buildWebVitalsSummary", () => {
   });
 
   it("does not flag a slower metric that keeps its rating", () => {
-    const summary = buildWebVitalsSummary({
+    const summary = summarize({
       cruxRows: [crux("2026-12-01", 1000), crux("2026-12-08", 2400)],
       latestPsi: [],
       previousPsi: [],
@@ -67,7 +76,7 @@ describe("buildWebVitalsSummary", () => {
   });
 
   it("flags a score drop of 10 points or more, not 9", () => {
-    const summary = buildWebVitalsSummary({
+    const summary = summarize({
       cruxRows: [],
       latestPsi: [psi(80, 91)],
       previousPsi: [psi(90, 100)],
@@ -84,7 +93,7 @@ describe("buildWebVitalsSummary", () => {
   });
 
   it("ignores a previous check that failed", () => {
-    const summary = buildWebVitalsSummary({
+    const summary = summarize({
       cruxRows: [],
       latestPsi: [psi(50)],
       previousPsi: [{ ...psi(null), errorMessage: "timeout" }],
@@ -93,5 +102,29 @@ describe("buildWebVitalsSummary", () => {
       previousScore: null,
       regression: false,
     });
+  });
+
+  it("reduces each page to one row with its worst core field rating", () => {
+    const page = "https://example.com/pricing";
+    const summary = buildWebVitalsSummary({
+      cruxRows: [
+        { ...crux("2026-12-09", 2000), scope: "page", url: page },
+        { ...crux("2026-12-09", 0.3), scope: "page", url: page, metric: "cls" },
+      ],
+      latestPsi: [{ ...psi(42), url: page }],
+      previousPsi: [],
+      pages: [{ id: "p1", url: page, source: "sitemap" }],
+      homeUrl: HOME,
+    });
+    expect(summary.crux).toEqual([]);
+    expect(summary.pages).toEqual([
+      expect.objectContaining({
+        url: page,
+        mobile: expect.objectContaining({ performance: 42 }),
+        desktop: null,
+        cruxPhone: { rating: "poor", lcp: 2000, inp: null, cls: 0.3 },
+        cruxDesktop: null,
+      }),
+    ]);
   });
 });

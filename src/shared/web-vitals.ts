@@ -42,7 +42,9 @@ export const PSI_CATEGORY_LABELS: Record<PsiCategory, string> = {
 /** A score drop of this many points (0–100) or more counts as a regression. */
 export const SCORE_DROP_THRESHOLD = 10;
 
-export const MAX_EXTRA_PAGES = 5;
+// Pages a project's check covers at most: its home page plus this many more,
+// found in the site's sitemaps or added by hand.
+export const MAX_PAGES = 2000;
 
 export function rateMetric(metric: CruxMetric, p75: number): Rating {
   const { good, poor } = METRIC_INFO[metric];

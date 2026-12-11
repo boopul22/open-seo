@@ -1,11 +1,9 @@
-import { useState } from "react";
-import { sort } from "remeda";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { sort as sortBy } from "remeda";
 import {
   ArrowSquareOutIcon,
   CheckCircleIcon,
-  PlusIcon,
-  TrashIcon,
+  MagnifyingGlassIcon,
 } from "@phosphor-icons/react";
 import { cn } from "cn";
 import {
@@ -14,21 +12,11 @@ import {
   Panel,
   PanelHead,
   SectionMessage,
+  Seg,
   type GridColumn,
+  type GridSort,
 } from "@/client/components/optic";
-import { getStandardErrorMessage } from "@/client/lib/error-messages";
-import {
-  addWebVitalsPage,
-  removeWebVitalsPage,
-} from "@/serverFunctions/webVitals";
-import {
-  PSI_CATEGORY_LABELS,
-  formatMetricValue,
-  normalizeTrackedPageUrl,
-  type CruxMetric,
-  type PsiStrategy,
-  type Rating,
-} from "@/shared/web-vitals";
+import { PSI_CATEGORY_LABELS, formatMetricValue } from "@/shared/web-vitals";
 import {
   RATING_LABEL,
   ScoreRing,
@@ -36,15 +24,12 @@ import {
   ratingClass,
   shortUrl,
 } from "./WebVitalsParts";
-import {
-  FORM_FACTOR,
-  webVitalsQueryOptions,
-  type CruxTarget,
-  type Device,
-  type Overview,
-} from "./webVitalsQueries";
+import { AddPageForm, RemovePage } from "./WebVitalsPageEdit";
+import type { Device, Overview } from "./webVitalsQueries";
 
-/* The Web Vitals tab's pages table and its top fixes. */
+/* The Web Vitals tab's table of every checked page. */
+
+const PAGE_SIZE = 50;
 
 function fmtDate(iso: string | null) {
   if (!iso) return null;
@@ -56,24 +41,44 @@ function fmtDate(iso: string | null) {
   });
 }
 
-type PageRow = {
-  id: string;
-  pageId: string | null;
-  url: string;
-  psi: Overview["psi"][number] | undefined;
-  crux: CruxTarget | undefined;
-};
+export type Page = Overview["pages"][number];
+type Filter = "all" | "slow" | "poor-field" | "failed";
+type ScoreKey = "performance" | "seo" | "accessibility" | "bestPractices";
 
-function cruxStatus(target: CruxTarget | undefined): Rating | null {
-  if (!target) return null;
-  const core = target.metrics.filter((m) =>
-    (["lcp", "inp", "cls"] as CruxMetric[]).includes(m.metric),
-  );
-  if (core.length === 0) return null;
-  if (core.some((m) => m.rating === "poor")) return "poor";
-  if (core.some((m) => m.rating === "needs-improvement"))
-    return "needs-improvement";
-  return "good";
+const RATING_ORDER = { good: 0, "needs-improvement": 1, poor: 2 } as const;
+
+function pageScores(page: Page, device: Device) {
+  return device === "mobile" ? page.mobile : page.desktop;
+}
+
+function pageField(page: Page, device: Device) {
+  return device === "mobile" ? page.cruxPhone : page.cruxDesktop;
+}
+
+/** Sort value: unchecked pages last whichever way the column is sorted. */
+function sortValue(page: Page, device: Device, field: string): number | null {
+  if (field === "crux") {
+    const crux = pageField(page, device);
+    return crux ? RATING_ORDER[crux.rating] : null;
+  }
+  const scores = pageScores(page, device);
+  if (!scores || scores.errorMessage) return null;
+  return scores[field as ScoreKey];
+}
+
+function matches(page: Page, device: Device, filter: Filter) {
+  const scores = pageScores(page, device);
+  if (filter === "failed") return Boolean(scores?.errorMessage);
+  if (filter === "slow") {
+    return (
+      scores?.performance !== null &&
+      scores?.performance !== undefined &&
+      scores.performance < 50
+    );
+  }
+  if (filter === "poor-field")
+    return pageField(page, device)?.rating === "poor";
+  return true;
 }
 
 export function PagesPanel({
@@ -85,72 +90,161 @@ export function PagesPanel({
   overview: Overview;
   device: Device;
 }) {
-  const queryClient = useQueryClient();
-  const options = webVitalsQueryOptions(projectId);
-  const [draft, setDraft] = useState("");
-  const [draftError, setDraftError] = useState<string | null>(null);
-  const add = useMutation({
-    mutationFn: (url: string) => addWebVitalsPage({ data: { projectId, url } }),
-    onSuccess: () => {
-      setDraft("");
-      void queryClient.invalidateQueries(options);
-    },
-    meta: { errorToast: false },
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<GridSort>({
+    field: "performance",
+    dir: "asc",
   });
-  const remove = useMutation({
-    mutationFn: (pageId: string) =>
-      removeWebVitalsPage({ data: { projectId, pageId } }),
-    onSettled: () => void queryClient.invalidateQueries(options),
-  });
+  const [shown, setShown] = useState(PAGE_SIZE);
 
-  const strategy: PsiStrategy = device;
-  const urls = [
-    { id: "home", pageId: null, url: overview.homeUrl ?? "" },
-    ...overview.pages.map((p) => ({ id: p.id, pageId: p.id, url: p.url })),
-  ];
-  const rows: PageRow[] = urls.map((page) => ({
-    ...page,
-    psi: overview.psi.find(
-      (r) => r.url === page.url && r.strategy === strategy,
-    ),
-    crux: overview.crux.find(
-      (t) =>
-        t.scope === "page" &&
-        t.url === page.url &&
-        t.formFactor === FORM_FACTOR[device],
-    ),
-  }));
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const rows = overview.pages.filter(
+      (page) =>
+        matches(page, device, filter) &&
+        (!query || page.url.toLowerCase().includes(query)),
+    );
+    const dir = sort.dir === "asc" ? 1 : -1;
+    return sortBy(rows, (a, b) => {
+      const va = sortValue(a, device, sort.field);
+      const vb = sortValue(b, device, sort.field);
+      if (va === null && vb === null) return a.url.localeCompare(b.url);
+      if (va === null) return 1;
+      if (vb === null) return -1;
+      return (va - vb) * dir || a.url.localeCompare(b.url);
+    });
+  }, [overview.pages, device, filter, search, sort]);
 
-  const scoreColumn = (
-    category: "performance" | "seo" | "accessibility" | "bestPractices",
-  ): GridColumn<PageRow> => ({
+  const counts = useMemo(
+    () => ({
+      slow: overview.pages.filter((p) => matches(p, device, "slow")).length,
+      poorField: overview.pages.filter((p) => matches(p, device, "poor-field"))
+        .length,
+      failed: overview.pages.filter((p) => matches(p, device, "failed")).length,
+    }),
+    [overview.pages, device],
+  );
+
+  const columns = pageColumns(device);
+  const hasManual = overview.pages.some((p) => p.source === "manual");
+
+  return (
+    <Panel labelledBy="wv-pages">
+      <PanelHead
+        id="wv-pages"
+        title="Pages"
+        count={overview.pages.length}
+        actions={
+          overview.psiCheckedAt ? (
+            <span className="o-wv-meta">
+              Every page in the sitemap · PageSpeed {device}, checked{" "}
+              {fmtDate(overview.psiCheckedAt)}
+            </span>
+          ) : (
+            <span className="o-wv-meta">Every page in the sitemap</span>
+          )
+        }
+      />
+      <div className="o-wv-pages-tools">
+        <label className="o-wv-search">
+          <MagnifyingGlassIcon aria-hidden />
+          <input
+            className="o-input"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setShown(PAGE_SIZE);
+            }}
+            placeholder="Filter by URL"
+            aria-label="Filter pages by URL"
+          />
+        </label>
+        <Seg
+          label="Show"
+          size="sm"
+          value={filter}
+          onChange={(value) => {
+            setFilter(value);
+            setShown(PAGE_SIZE);
+          }}
+          options={[
+            { value: "all", label: `All ${overview.pages.length}` },
+            { value: "slow", label: `Slow ${counts.slow}` },
+            { value: "poor-field", label: `Poor field ${counts.poorField}` },
+            { value: "failed", label: `Failed ${counts.failed}` },
+          ]}
+        />
+      </div>
+      {filtered.length === 0 ? (
+        <SectionMessage icon={CheckCircleIcon} title="No pages" compact divider>
+          No page matches this filter.
+        </SectionMessage>
+      ) : (
+        <DataGrid
+          label="Checked pages"
+          columns={columns}
+          rows={filtered.slice(0, shown)}
+          getRowId={(row) => row.url}
+          sort={sort}
+          onSort={(field) =>
+            setSort((current) => ({
+              field,
+              dir:
+                current.field === field && current.dir === "asc"
+                  ? "desc"
+                  : "asc",
+            }))
+          }
+          rowActions={
+            hasManual
+              ? (row) => <RemovePage projectId={projectId} page={row} />
+              : undefined
+          }
+          actionsWidth="44px"
+        />
+      )}
+      {filtered.length > shown ? (
+        <div className="o-wv-more">
+          <Btn size="sm" onClick={() => setShown((n) => n + PAGE_SIZE * 4)}>
+            Show more ({filtered.length - shown} left)
+          </Btn>
+        </div>
+      ) : null}
+      <AddPageForm projectId={projectId} overview={overview} />
+    </Panel>
+  );
+}
+
+function pageColumns(device: Device): GridColumn<Page>[] {
+  const scoreColumn = (category: ScoreKey): GridColumn<Page> => ({
     id: category,
     header: PSI_CATEGORY_LABELS[category],
     width: "minmax(84px, 110px)",
     align: "end",
+    sortable: true,
     hideBelow: category === "performance" ? undefined : 760,
     cell: (row) => {
-      const c = row.psi?.categories.find((x) => x.category === category);
-      if (row.psi?.errorMessage)
+      const scores = pageScores(row, device);
+      if (scores?.errorMessage)
         return category === "performance" ? (
-          <span className="o-wv-err" title={row.psi.errorMessage}>
+          <span className="o-wv-err" title={scores.errorMessage}>
             Failed
           </span>
         ) : null;
+      const change =
+        category === "performance" ? scores?.performanceChange : null;
       return (
         <span className="o-wv-score-cell">
-          {c?.change ? (
+          {change ? (
             <span
-              className={cn(
-                "o-wv-mini-delta",
-                c.change > 0 ? "o-up" : "o-down",
-              )}
+              className={cn("o-wv-mini-delta", change > 0 ? "o-up" : "o-down")}
             >
-              {c.change > 0 ? `+${c.change}` : c.change}
+              {change > 0 ? `+${change}` : change}
             </span>
           ) : null}
           <ScoreRing
-            score={c?.score ?? null}
+            score={scores?.[category] ?? null}
             label={PSI_CATEGORY_LABELS[category]}
             size={34}
           />
@@ -158,8 +252,7 @@ export function PagesPanel({
       );
     },
   });
-
-  const columns: GridColumn<PageRow>[] = [
+  return [
     {
       id: "url",
       header: "Page",
@@ -169,7 +262,11 @@ export function PagesPanel({
           <span className="o-wv-page-url" title={row.url}>
             {shortUrl(row.url)}
           </span>
-          {row.pageId === null ? <span className="o-wv-tag">Home</span> : null}
+          {row.source === "home" ? (
+            <span className="o-wv-tag">Home</span>
+          ) : row.source === "manual" ? (
+            <span className="o-wv-tag">Added</span>
+          ) : null}
         </span>
       ),
     },
@@ -180,18 +277,31 @@ export function PagesPanel({
     {
       id: "crux",
       header: "Field data",
-      help: "Core Web Vitals for this page from real Chrome users. Pages with little traffic have none.",
-      width: "minmax(150px, 190px)",
+      help: "Core Web Vitals for this page from real Chrome users (LCP, INP, CLS at the 75th percentile). Pages with little traffic have none.",
+      width: "minmax(150px, 210px)",
+      sortable: true,
       hideBelow: 560,
       cell: (row) => {
-        const status = cruxStatus(row.crux);
-        return status ? (
-          <span className="o-wv-status">
-            <span className={cn("o-wv-dot", ratingClass(status))} />
-            {RATING_LABEL[status]}
+        const field = pageField(row, device);
+        if (!field) return <span className="o-wv-none">No data</span>;
+        const detail = [
+          field.lcp !== null
+            ? `LCP ${formatMetricValue("lcp", field.lcp)}`
+            : null,
+          field.inp !== null
+            ? `INP ${formatMetricValue("inp", field.inp)}`
+            : null,
+          field.cls !== null
+            ? `CLS ${formatMetricValue("cls", field.cls)}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <span className="o-wv-status" title={detail}>
+            <span className={cn("o-wv-dot", ratingClass(field.rating))} />
+            {RATING_LABEL[field.rating]}
           </span>
-        ) : (
-          <span className="o-wv-none">No data</span>
         );
       },
     },
@@ -203,7 +313,7 @@ export function PagesPanel({
       cell: (row) => (
         <a
           className="o-btn o-btn-quiet o-sm o-icon-btn"
-          href={psiReportUrl(row.url, strategy)}
+          href={psiReportUrl(row.url, device)}
           target="_blank"
           rel="noreferrer"
           aria-label={`Open the PageSpeed Insights report for ${row.url}`}
@@ -214,180 +324,4 @@ export function PagesPanel({
       ),
     },
   ];
-
-  const full = overview.pages.length >= overview.maxPages;
-  const submit = () => {
-    if (!overview.domain) return;
-    const normalized = normalizeTrackedPageUrl(overview.domain, draft);
-    if ("error" in normalized) {
-      setDraftError(normalized.error);
-      return;
-    }
-    setDraftError(null);
-    add.mutate(normalized.url);
-  };
-
-  return (
-    <Panel labelledBy="wv-pages">
-      <PanelHead
-        id="wv-pages"
-        title="Pages"
-        count={`${rows.length} of ${overview.maxPages + 1}`}
-        actions={
-          overview.psiCheckedAt ? (
-            <span className="o-wv-meta">
-              PageSpeed {device}, checked {fmtDate(overview.psiCheckedAt)}
-            </span>
-          ) : null
-        }
-      />
-      <DataGrid
-        label="Checked pages"
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        rowActions={
-          overview.pages.length === 0
-            ? undefined
-            : (row) =>
-                row.pageId ? (
-                  <button
-                    type="button"
-                    className="o-btn o-btn-quiet o-sm o-icon-btn"
-                    aria-label={`Stop checking ${row.url}`}
-                    title="Stop checking this page"
-                    onClick={() => remove.mutate(row.pageId!)}
-                  >
-                    <TrashIcon aria-hidden />
-                  </button>
-                ) : null
-        }
-        actionsWidth="44px"
-      />
-      {full ? (
-        <p className="o-wv-foot">
-          Checking the home page and {overview.maxPages} more, the most a
-          project can have.
-        </p>
-      ) : (
-        <form
-          className="o-wv-add"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          <input
-            className="o-input"
-            value={draft}
-            onChange={(event) => {
-              setDraft(event.target.value);
-              setDraftError(null);
-            }}
-            placeholder={`https://${overview.domain}/pricing`}
-            aria-label="Page URL to check"
-            aria-invalid={draftError ? true : undefined}
-          />
-          <Btn
-            type="submit"
-            icon={<PlusIcon aria-hidden />}
-            pending={add.isPending}
-            disabled={!draft.trim()}
-          >
-            Add page
-          </Btn>
-          {draftError || add.isError ? (
-            <p className="o-wv-add-error" role="alert">
-              {draftError ??
-                getStandardErrorMessage(add.error, "Could not add the page.")}
-            </p>
-          ) : (
-            <p className="o-wv-add-hint">
-              Up to {overview.maxPages} pages besides the home page. New pages
-              are checked from the next run.
-            </p>
-          )}
-        </form>
-      )}
-    </Panel>
-  );
-}
-
-export function FixesPanel({
-  overview,
-  device,
-}: {
-  overview: Overview;
-  device: Device;
-}) {
-  const fixes = new Map<
-    string,
-    {
-      title: string;
-      savingsMs: number;
-      pages: string[];
-      displayValue: string | null;
-    }
-  >();
-  for (const result of overview.psi) {
-    if (result.strategy !== device) continue;
-    for (const o of result.opportunities) {
-      const fix = fixes.get(o.auditId) ?? {
-        title: o.title,
-        savingsMs: 0,
-        pages: [],
-        displayValue: null,
-      };
-      fix.pages.push(result.url);
-      if ((o.savingsMs ?? 0) >= fix.savingsMs) {
-        fix.savingsMs = o.savingsMs ?? 0;
-        fix.displayValue = o.displayValue;
-      }
-      fixes.set(o.auditId, fix);
-    }
-  }
-  const sorted = sort(
-    [...fixes.entries()],
-    ([, a], [, b]) =>
-      b.savingsMs - a.savingsMs || b.pages.length - a.pages.length,
-  );
-  return (
-    <Panel labelledBy="wv-fixes">
-      <PanelHead
-        id="wv-fixes"
-        title="Top fixes"
-        count={sorted.length || undefined}
-      />
-      {sorted.length === 0 ? (
-        <SectionMessage
-          icon={CheckCircleIcon}
-          title="Nothing to fix"
-          compact
-          divider
-        >
-          PageSpeed Insights found no speed improvements on {device}.
-        </SectionMessage>
-      ) : (
-        <ol className="o-wv-fixes">
-          {sorted.map(([id, fix]) => (
-            <li key={id}>
-              <div className="o-wv-fix-main">
-                <span className="o-wv-fix-title">{fix.title}</span>
-                <span className="o-wv-fix-pages" title={fix.pages.join("\n")}>
-                  {fix.pages.length === 1
-                    ? shortUrl(fix.pages[0])
-                    : `${fix.pages.length} pages`}
-                </span>
-              </div>
-              <span className="o-wv-fix-save o-tnum">
-                {fix.savingsMs > 0
-                  ? `~${formatMetricValue("lcp", fix.savingsMs)}`
-                  : (fix.displayValue ?? "")}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Panel>
-  );
 }

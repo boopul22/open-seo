@@ -35,12 +35,6 @@ export type PsiRow = {
   strategy: PsiStrategy;
   createdAt: string;
   errorMessage: string | null;
-  opportunities: {
-    auditId: string;
-    title: string;
-    displayValue: string | null;
-    savingsMs: number | null;
-  }[];
 } & Record<PsiCategory, number | null>;
 
 export type Regression = {
@@ -191,25 +185,82 @@ function summarizePsi(
       checkedAt: row.createdAt,
       errorMessage: row.errorMessage,
       categories,
-      opportunities: row.opportunities.map((o) => ({
-        auditId: o.auditId,
-        title: o.title,
-        displayValue: o.displayValue,
-        savingsMs: o.savingsMs,
-      })),
     };
   });
 }
 
+type CruxTargetSummary = ReturnType<typeof summarizeCrux>[number];
+type PsiSummary = ReturnType<typeof summarizePsi>[number];
+
+const CORE_METRICS: CruxMetric[] = ["lcp", "inp", "cls"];
+
+/** A page's field data in one line: the worst core rating and the core p75s. */
+function compactCrux(target: CruxTargetSummary | undefined) {
+  if (!target) return null;
+  const core = target.metrics.filter((m) => CORE_METRICS.includes(m.metric));
+  if (core.length === 0) return null;
+  const rating: Rating = core.some((m) => m.rating === "poor")
+    ? "poor"
+    : core.some((m) => m.rating === "needs-improvement")
+      ? "needs-improvement"
+      : "good";
+  const p75 = (metric: CruxMetric) =>
+    core.find((m) => m.metric === metric)?.p75 ?? null;
+  return { rating, lcp: p75("lcp"), inp: p75("inp"), cls: p75("cls") };
+}
+
+function compactPsi(result: PsiSummary | undefined) {
+  if (!result) return null;
+  const score = (category: PsiCategory) =>
+    result.categories.find((c) => c.category === category);
+  return {
+    errorMessage: result.errorMessage,
+    performance: score("performance")?.score ?? null,
+    performanceChange: score("performance")?.change ?? null,
+    seo: score("seo")?.score ?? null,
+    accessibility: score("accessibility")?.score ?? null,
+    bestPractices: score("bestPractices")?.score ?? null,
+  };
+}
+
+/**
+ * Builds the latest results with week-over-week changes and regressions. The
+ * origin keeps its full metrics and trend; every page is reduced to one
+ * compact row, so a site with hundreds of pages stays a small response.
+ */
 export function buildWebVitalsSummary(input: {
   cruxRows: CruxRow[];
   latestPsi: PsiRow[];
   previousPsi: PsiRow[];
+  pages: {
+    id: string | null;
+    url: string;
+    source: "home" | "sitemap" | "manual";
+  }[];
+  homeUrl: string | null;
 }) {
   const regressions: Regression[] = [];
   const crux = summarizeCrux(input.cruxRows, regressions);
   const psi = summarizePsi(input.latestPsi, input.previousPsi, regressions);
-  return { crux, psi, regressions };
+  const pageCrux = new Map(
+    crux
+      .filter((t) => t.scope === "page")
+      .map((t) => [`${t.url}|${t.formFactor}`, t]),
+  );
+  const pagePsi = new Map(psi.map((r) => [`${r.url}|${r.strategy}`, r]));
+  const pages = input.pages.map((page) => ({
+    id: page.id,
+    url: page.url,
+    source: page.source,
+    mobile: compactPsi(pagePsi.get(`${page.url}|mobile`)),
+    desktop: compactPsi(pagePsi.get(`${page.url}|desktop`)),
+    cruxPhone: compactCrux(pageCrux.get(`${page.url}|PHONE`)),
+    cruxDesktop: compactCrux(pageCrux.get(`${page.url}|DESKTOP`)),
+  }));
+  return {
+    crux: crux.filter((t) => t.scope === "origin"),
+    psi: psi.filter((r) => r.url === input.homeUrl),
+    pages,
+    regressions,
+  };
 }
-
-export type WebVitalsSummary = ReturnType<typeof buildWebVitalsSummary>;

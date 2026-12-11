@@ -21,6 +21,9 @@ export const webVitalsPages = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     url: text("url").notNull(),
+    source: text("source", { enum: ["home", "sitemap", "manual"] })
+      .notNull()
+      .default("manual"),
     createdAt: text("created_at").notNull().default(isoNow),
   },
   (table) => [
@@ -43,6 +46,8 @@ export const webVitalsRuns = pgTable(
       .notNull()
       .default("running"),
     errorMessage: text("error_message"),
+    // PageSpeed checks the run will make (pages x 2), set once pages are found.
+    checksTotal: integer("checks_total"),
     startedAt: text("started_at").notNull().default(isoNow),
     completedAt: text("completed_at"),
   },

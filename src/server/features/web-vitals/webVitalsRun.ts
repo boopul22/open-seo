@@ -1,6 +1,12 @@
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
+import { discoverUrls } from "@/server/lib/audit/discovery";
+import {
+  canonicalUrlKey,
+  isAuditablePageUrl,
+} from "@/server/lib/audit/url-utils";
 import {
   FORM_FACTORS,
+  MAX_PAGES,
   homePageUrl,
   type PsiStrategy,
 } from "@/shared/web-vitals";
@@ -12,23 +18,33 @@ import {
 } from "./googleSpeedClient";
 import type { CruxPoint } from "./googleSpeedParsers";
 import { WebVitalsRepository } from "./WebVitalsRepository";
+import { WebVitalsPageQueries } from "./webVitalsPageQueries";
 
 // The steps of one project's check, run by WebVitalsWorkflow. Calls only
 // Google's Chrome UX Report and PageSpeed Insights APIs with
-// GOOGLE_PSI_API_KEY; never DataForSEO.
+// GOOGLE_PSI_API_KEY; never DataForSEO. Every run first reads the site's
+// robots.txt and sitemaps, so it checks every live page without setup.
 //
-// Rate limits (the key's quota: PSI 30 a minute and 25,000 a day, CrUX 150 a
-// minute). A workflow instance makes its calls one at a time, spaced so one
-// instance stays under 10 PSI and 50 CrUX calls a minute; the weekly job is a
-// single instance, and Run now allows at most two checks at once, so all runs
-// together stay under 20 PSI and 100 CrUX calls a minute. 429s back off and
-// retry (googleSpeedClient.ts) and a failed call never fails the whole run.
+// Rate limits (the key's quota: PSI 25,000 a day, CrUX 150 a minute). CrUX
+// calls go one at a time, a second apart (under 60 a minute per run). PageSpeed
+// checks run PSI_CONCURRENCY at once; each takes 10-40s on Google's side, so a
+// run makes about 15 a minute. The weekly job checks one project at a time and
+// Run now allows two more runs at once, so all runs together stay well inside
+// the quota. 429s back off and retry (googleSpeedClient.ts), and a failed call
+// never fails the whole run.
 
 export const GOOGLE_KEY_MISSING_MESSAGE = "Google API key not set";
-// A run still "running" after this long died without finishing.
-export const STALE_RUN_MS = 60 * 60 * 1000;
-const CRUX_GAP_MS = 1_200;
-const PSI_MIN_STEP_MS = 6_000;
+// A run still "running" after this long died without finishing. A site with
+// the full MAX_PAGES takes about four hours.
+export const STALE_RUN_MS = 12 * 60 * 60 * 1000;
+const CRUX_GAP_MS = 1_000;
+export const PSI_CONCURRENCY = 8;
+// Pages per CrUX step: two calls each, so a step takes under a minute.
+export const CRUX_PAGES_PER_STEP = 20;
+// Runs kept per project, with their PageSpeed results.
+const RUNS_KEPT = 8;
+// Error lines kept per step, so a site that is down doesn't flood the run.
+const ERRORS_PER_STEP = 3;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -62,8 +78,35 @@ export type RunPlan = {
 };
 
 /**
- * Creates the run (unless Run now already did) and lists what to check. Null
- * when the project is gone, has no website, or is already being checked.
+ * The site's live pages from robots.txt and its sitemaps (nested indexes
+ * included), on the site's own host (with or without www), documents only,
+ * one URL per page. Null when no sitemap could be read.
+ */
+async function discoverSitemapPages(domain: string): Promise<string[] | null> {
+  try {
+    const { urls } = await discoverUrls(`https://${domain}`, MAX_PAGES);
+    const seen = new Set<string>();
+    const pages: string[] = [];
+    for (const url of urls) {
+      if (!isAuditablePageUrl(url)) continue;
+      const key = canonicalUrlKey(url);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      pages.push(url);
+    }
+    return pages.length > 0 ? pages : null;
+  } catch (error) {
+    console.warn(
+      `[web-vitals] sitemap discovery failed for ${domain}: ${describe(error)}`,
+    );
+    return null;
+  }
+}
+
+/**
+ * Creates the run (unless Run now already did), refreshes the page list from
+ * the site's sitemaps and lists what to check. Null when the project is gone,
+ * has no website, or is already being checked.
  */
 export async function planRun(input: {
   projectId: string;
@@ -89,7 +132,27 @@ export async function planRun(input: {
   }
   const domain = project.domain;
   const bare = domain.replace(/^www\./, "");
-  const extraPages = await WebVitalsRepository.listPages(project.id);
+
+  // An unreadable sitemap keeps last week's pages rather than dropping them.
+  const sitemapPages = await discoverSitemapPages(domain);
+  if (sitemapPages) {
+    const homeKey = canonicalUrlKey(homePageUrl(domain));
+    await WebVitalsPageQueries.syncDiscoveredPages({
+      projectId: project.id,
+      homeUrl:
+        sitemapPages.find((url) => canonicalUrlKey(url) === homeKey) ??
+        homePageUrl(domain),
+      sitemapUrls: sitemapPages.slice(0, MAX_PAGES),
+    });
+  }
+  const stored = await WebVitalsRepository.listPages(project.id);
+  const home =
+    stored.find((page) => page.source === "home")?.url ?? homePageUrl(domain);
+  const pages = [
+    home,
+    ...stored.filter((page) => page.url !== home).map((page) => page.url),
+  ].slice(0, MAX_PAGES + 1);
+  await WebVitalsPageQueries.setRunChecksTotal(runId, pages.length * 2);
   return {
     runId,
     projectId: project.id,
@@ -97,7 +160,7 @@ export async function planRun(input: {
     origins: domain.startsWith("www.")
       ? [`https://${domain}`, `https://${bare}`]
       : [`https://${domain}`, `https://www.${domain}`],
-    pages: [homePageUrl(domain), ...extraPages.map((p) => p.url)],
+    pages,
     knownTargets: [...(await WebVitalsRepository.listCruxTargets(project.id))],
   };
 }
@@ -144,13 +207,25 @@ export async function collectCrux(input: {
   return { hasData, errors };
 }
 
+/** Page-level CrUX for a batch of pages, one call at a time. */
+export async function collectCruxPages(input: {
+  plan: RunPlan;
+  urls: string[];
+}): Promise<{ errors: string[] }> {
+  const errors: string[] = [];
+  for (const url of input.urls) {
+    const result = await collectCrux({ plan: input.plan, scope: "page", url });
+    errors.push(...result.errors);
+  }
+  return { errors: errors.slice(0, ERRORS_PER_STEP) };
+}
+
 /** One PageSpeed Insights check, stored as a result or a failed result. */
-export async function collectPsi(input: {
+async function collectPsi(input: {
   plan: RunPlan;
   url: string;
   strategy: PsiStrategy;
 }): Promise<{ ok: boolean; error: string | null }> {
-  const startedAt = Date.now();
   const save = (
     result: Awaited<ReturnType<typeof fetchPsi>> | null,
     errorMessage: string | null,
@@ -163,7 +238,6 @@ export async function collectPsi(input: {
       result,
       errorMessage,
     });
-  let outcome: { ok: boolean; error: string | null };
   try {
     const result = await fetchPsi(
       await requireKey(),
@@ -171,31 +245,44 @@ export async function collectPsi(input: {
       input.strategy,
     );
     await save(result, null);
-    outcome = { ok: true, error: null };
+    return { ok: true, error: null };
   } catch (error) {
     const message = describe(error).slice(0, 500);
     await save(null, message);
-    outcome = {
+    return {
       ok: false,
       error: `PageSpeed ${input.url} (${input.strategy}): ${message}`,
     };
   }
-  // Space PSI calls: a fast answer still waits out the minimum.
-  const remaining = PSI_MIN_STEP_MS - (Date.now() - startedAt);
-  if (remaining > 0) await sleep(remaining);
-  return outcome;
+}
+
+/** A batch of PageSpeed checks, all at once (PSI_CONCURRENCY per batch). */
+export async function collectPsiBatch(input: {
+  plan: RunPlan;
+  jobs: { url: string; strategy: PsiStrategy }[];
+}): Promise<{ succeeded: number; errors: string[] }> {
+  const outcomes = await Promise.all(
+    input.jobs.map((job) => collectPsi({ plan: input.plan, ...job })),
+  );
+  return {
+    succeeded: outcomes.filter((outcome) => outcome.ok).length,
+    errors: outcomes
+      .flatMap((outcome) => (outcome.error ? [outcome.error] : []))
+      .slice(0, ERRORS_PER_STEP),
+  };
 }
 
 export async function finishRun(
-  runId: string,
+  plan: Pick<RunPlan, "runId" | "projectId">,
   psiSucceeded: number,
   errors: string[],
 ) {
   await WebVitalsRepository.finishRun(
-    runId,
+    plan.runId,
     psiSucceeded === 0 ? "failed" : "completed",
     errors.length > 0 ? errors.join("\n").slice(0, 2000) : null,
   );
+  await WebVitalsPageQueries.pruneOldRuns(plan.projectId, RUNS_KEPT);
 }
 
 export async function failRun(runId: string, message: string) {

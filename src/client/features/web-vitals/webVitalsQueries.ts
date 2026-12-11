@@ -16,8 +16,10 @@ export function webVitalsQueryOptions(projectId: string) {
   return queryOptions({
     queryKey: ["webVitals", projectId],
     queryFn: () => getWebVitals({ data: { projectId } }),
-    // Poll while a check runs, so results fill in as they land.
-    refetchInterval: (query) => (query.state.data?.runProgress ? 5_000 : false),
+    // Poll while a check runs, so results fill in as they land. A full-site
+    // run takes minutes to hours, so every 20 seconds is plenty.
+    refetchInterval: (query) =>
+      query.state.data?.runProgress ? 20_000 : false,
   });
 }
 
