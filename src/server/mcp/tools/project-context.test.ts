@@ -28,6 +28,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
+vi.mock("@/server/features/activity/activityLog", () => ({
+  listProjectActivity: vi.fn(async () => []),
+}));
 vi.mock("@/server/features/gsc/repositories/GscConnectionRepository", () => ({
   GscConnectionRepository: { getByProjectId: mocks.getGscConnection },
 }));

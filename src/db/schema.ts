@@ -132,6 +132,7 @@ export const {
   projectCompetitors,
   projectKeyPages,
   projectResearchLog,
+  projectActivityLog,
   reports,
   reportTemplates,
   audits,

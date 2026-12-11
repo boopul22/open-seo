@@ -561,6 +561,13 @@
       "when": 1796994264043,
       "tag": "0079_google_api_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "6",
+      "when": 1796999448047,
+      "tag": "0080_project_activity_log",
+      "breakpoints": true
     }
   ]
 }

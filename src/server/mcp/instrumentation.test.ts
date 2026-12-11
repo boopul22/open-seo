@@ -28,6 +28,9 @@ vi.mock("@/server/features/activation/mcpActivation", () => ({
   recordExternalMcpToolCall: mocks.recordExternalMcpToolCall,
 }));
 
+vi.mock("@/server/features/activity/activityLog", () => ({
+  recordToolActivity: vi.fn(),
+}));
 vi.mock("@/server/lib/self-host-telemetry", () => ({
   incrementSelfHostMcpToolCallCount: mocks.incrementSelfHostMcpToolCallCount,
 }));

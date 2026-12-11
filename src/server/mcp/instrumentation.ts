@@ -7,6 +7,7 @@ import type {
 import type { z } from "zod";
 import { AppError, asAppError, describeError } from "@/server/lib/errors";
 import { recordExternalMcpToolCall } from "@/server/features/activation/mcpActivation";
+import { recordToolActivity } from "@/server/features/activity/activityLog";
 import { captureServerError, captureServerEvent } from "@/server/lib/posthog";
 import { shouldCaptureAppErrorCode } from "@/shared/error-codes";
 import {
@@ -243,6 +244,8 @@ export function instrumentMcpToolHandler<TArgs>(
         if (auth.clientId) {
           await recordExternalMcpToolCall(auth);
         }
+        // The project's change log, for the next agent (activityLog.ts).
+        await recordToolActivity(toolName, args, result, context);
       }
       return result;
     } catch (error) {

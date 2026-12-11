@@ -116,3 +116,32 @@ export const projectResearchLog = sqliteTable(
     ),
   ],
 );
+
+// Every change an AI agent made through OpenSEO's tools (saved keywords,
+// context edits, audits started, reports saved, …), written automatically
+// after the call succeeds, so the next agent can read what was changed last.
+// The summary is built server-side from the call; pruned to 180 days.
+export const projectActivityLog = sqliteTable(
+  "project_activity_log",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    // Which client made the call ("Claude Code", "OpenSEO agent", …): display only.
+    actor: text("actor").notNull(),
+    tool: text("tool").notNull(),
+    summary: text("summary").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
+  },
+  (table) => [
+    index("project_activity_log_project_created_idx").on(
+      table.projectId,
+      table.createdAt,
+    ),
+  ],
+);

@@ -1,3 +1,4 @@
+import { ActivityCard } from "./ActivityCard";
 import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -192,6 +193,7 @@ export function DashboardPage({
               onRetry={() => void overviewQuery.refetch()}
             />
             <WebVitalsDashboardCard projectId={projectId} />
+            <ActivityCard projectId={projectId} />
             {activation.domain ? (
               <DashboardLinkActivity
                 projectId={projectId}

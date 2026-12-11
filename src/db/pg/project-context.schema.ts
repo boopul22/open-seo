@@ -111,3 +111,26 @@ export const projectResearchLog = pgTable(
     ),
   ],
 );
+
+// Postgres mirror; notes in ../project-context.schema.ts.
+export const projectActivityLog = pgTable(
+  "project_activity_log",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    actor: text("actor").notNull(),
+    tool: text("tool").notNull(),
+    summary: text("summary").notNull(),
+    createdAt: text("created_at").notNull().default(isoNow),
+  },
+  (table) => [
+    index("project_activity_log_project_created_idx").on(
+      table.projectId,
+      table.createdAt,
+    ),
+  ],
+);
