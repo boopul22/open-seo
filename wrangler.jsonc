@@ -48,6 +48,11 @@
       "binding": "LOCAL_RANK_WORKFLOW",
       "class_name": "LocalRankWorkflow",
     },
+    {
+      "name": "web-vitals-workflow",
+      "binding": "WEB_VITALS_WORKFLOW",
+      "class_name": "WebVitalsWorkflow",
+    },
   ],
   // Durable Object backing the SAM in-app agent (Agents SDK AIChatAgent). One
   // instance per chat session; messages persist in the DO's SQLite.
@@ -106,8 +111,9 @@
   ],
   "triggers": {
     // Every 5 min: rank checks + stale-audit reconcile. Daily: OAuth KV GC.
+    // Weekly (Monday 00:30 UTC): Web Vitals speed check.
     // Dispatched on controller.cron in src/server.ts `scheduled`.
-    "crons": ["*/5 * * * *", "17 3 * * *"],
+    "crons": ["*/5 * * * *", "17 3 * * *", "30 0 * * MON"],
   },
   // This config serves local dev and Docker self-host only. All Cloudflare
   // deployments — previews, prod, self-host — go through Alchemy

@@ -274,11 +274,15 @@ async function handleAppRequest(
 export { RankCheckWorkflow } from "./server/workflows/RankCheckWorkflow";
 export { AiVisibilityWorkflow } from "./server/workflows/AiVisibilityWorkflow";
 export { LocalRankWorkflow } from "./server/workflows/LocalRankWorkflow";
+export { WebVitalsWorkflow } from "./server/workflows/WebVitalsWorkflow";
 // Durable Object class for the SAM in-app agent (Agents SDK).
 export { SamChatAgent } from "./server/features/sam/SamChatAgent";
 
 // Daily OAuth KV garbage collection; must match a trigger in wrangler.jsonc.
 const MCP_OAUTH_PURGE_CRON = "17 3 * * *";
+// Weekly Google speed check (Web Vitals), Monday 06:00 IST; must match a
+// trigger in wrangler.jsonc.
+const WEB_VITALS_CRON = "30 0 * * MON";
 
 export default {
   fetch,
@@ -295,6 +299,12 @@ export default {
       const { EveryAppTransferReceiver } =
         await import("@/server/features/every-app-transfer/EveryAppTransferReceiver");
       if (await EveryAppTransferReceiver.isTransferRunning()) return;
+    }
+    if (controller.cron === WEB_VITALS_CRON) {
+      const { WebVitalsService } =
+        await import("@/server/features/web-vitals/WebVitalsService");
+      await withPgClient(() => WebVitalsService.runScheduled());
+      return;
     }
     if (controller.cron === MCP_OAUTH_PURGE_CRON) {
       const authMode = getAuthMode(env.AUTH_MODE);

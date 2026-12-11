@@ -23,6 +23,11 @@
       "binding": "LOCAL_RANK_WORKFLOW",
       "name": "local-rank-workflow",
       "class_name": "LocalRankWorkflow"
+    },
+    {
+      "binding": "WEB_VITALS_WORKFLOW",
+      "name": "web-vitals-workflow",
+      "class_name": "WebVitalsWorkflow"
     }
   ],
   "durable_objects": {

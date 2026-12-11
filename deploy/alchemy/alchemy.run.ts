@@ -377,6 +377,8 @@ const dataEnv = {
   GOOGLE_CLIENT_ID: optionalVar("GOOGLE_CLIENT_ID"),
   GOOGLE_CLIENT_SECRET: optionalSecret("GOOGLE_CLIENT_SECRET"),
   GOOGLE_MAPS_API_KEY: optionalSecret("GOOGLE_MAPS_API_KEY"),
+  // Weekly Web Vitals check: Chrome UX Report + PageSpeed Insights.
+  GOOGLE_PSI_API_KEY: optionalSecret("GOOGLE_PSI_API_KEY"),
   // Sign in with ChatGPT (hosted only). Unset = no button.
   OPENAI_SIWC_CLIENT_ID: optionalVar("OPENAI_SIWC_CLIENT_ID"),
   OPENAI_SIWC_CLIENT_SECRET: optionalSecret("OPENAI_SIWC_CLIENT_SECRET"),
@@ -580,6 +582,8 @@ export default Alchemy.Stack(
         CONTEXT_API_KEY: dataEnv.CONTEXT_API_KEY,
         DATAFORSEO_API_KEY: dataEnv.DATAFORSEO_API_KEY,
         TREG_API_TOKEN: dataEnv.TREG_API_TOKEN,
+        // Site-audit Lighthouse runs through Google PageSpeed Insights.
+        GOOGLE_PSI_API_KEY: dataEnv.GOOGLE_PSI_API_KEY,
         AUTUMN_SECRET_KEY: dataEnv.AUTUMN_SECRET_KEY,
         POSTHOG_PUBLIC_KEY: dataEnv.POSTHOG_PUBLIC_KEY,
         POSTHOG_HOST: dataEnv.POSTHOG_HOST,

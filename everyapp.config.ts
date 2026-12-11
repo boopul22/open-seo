@@ -36,6 +36,7 @@ export default {
       { name: "RANK_CHECK_WORKFLOW", className: "RankCheckWorkflow" },
       { name: "AI_VISIBILITY_WORKFLOW", className: "AiVisibilityWorkflow" },
       { name: "LOCAL_RANK_WORKFLOW", className: "LocalRankWorkflow" },
+      { name: "WEB_VITALS_WORKFLOW", className: "WebVitalsWorkflow" },
       {
         name: "SITE_AUDIT_WORKFLOW",
         className: "SiteAuditWorkflow",

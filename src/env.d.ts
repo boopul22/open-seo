@@ -83,6 +83,13 @@ declare namespace Cloudflare {
     GOOGLE_CLIENT_ID?: string;
     GOOGLE_CLIENT_SECRET?: string;
     GOOGLE_MAPS_API_KEY?: string;
+    // Google API key for the weekly speed check (Chrome UX Report and
+    // PageSpeed Insights APIs). Unset: the Web Vitals tab says so.
+    GOOGLE_PSI_API_KEY?: string;
+    WEB_VITALS_WORKFLOW: Workflow<
+      // oxlint-disable-next-line typescript-eslint/consistent-type-imports -- preserve ambient Env augmentation
+      import("./server/workflows/WebVitalsWorkflow").WebVitalsPayload
+    >;
     // Sign in with ChatGPT (hosted only, optional). The client ID is public
     // and inlined into the client build, which shows the button only when it
     // is set. Only a client OpenAI registered as confidential has a secret.
