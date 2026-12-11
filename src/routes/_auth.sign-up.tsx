@@ -80,8 +80,13 @@ function SignUpPage() {
     const value = search[name];
     if (value) onboardingSearch.set(name, value);
   }
+  // The standalone Docker edition: no email verification, and the
+  // server accepts a sign-up only for the first account or an invited address
+  // (src/server/standalone/sign-up.ts). It has no onboarding flow either, so a
+  // new account goes straight to redirectTo.
+  const standalone = isBetterAuthMode && !isHostedMode;
   const postSignupRedirect =
-    redirectTo !== "/"
+    standalone || redirectTo !== "/"
       ? redirectTo
       : onboardingSearch.size > 0
         ? `/onboarding?${onboardingSearch.toString()}`
@@ -106,10 +111,6 @@ function SignUpPage() {
     });
     void google.start();
   }, [google, isHostedMode, navigate, search]);
-  // The standalone Docker edition: no email verification, and the
-  // server accepts a sign-up only for the first account or an invited address
-  // (src/server/standalone/sign-up.ts).
-  const standalone = isBetterAuthMode && !isHostedMode;
   const invited = redirectTo.startsWith("/accept-invitation/");
   const signUpStatus = useQuery({
     ...signUpStatusQueryOptions(),
