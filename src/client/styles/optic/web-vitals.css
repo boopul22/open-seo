@@ -26,6 +26,12 @@
   gap: 12px;
   flex-wrap: wrap;
 }
+
+.o-wv-dash-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .o-wv-run-msg {
   margin: 0 0 12px;
   font-size: var(--o-t-sm);
