@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -147,4 +148,19 @@ export const webVitalsPsiOpportunities = sqliteTable(
   (table) => [
     index("web_vitals_psi_opportunities_result_idx").on(table.resultId),
   ],
+);
+
+// Calls made to Google's speed APIs, per API and per minute or day, shared by
+// every worker and run so the total stays inside the key's quota
+// (googleQuota.ts). Old periods are deleted as new ones start.
+export const googleApiUsage = sqliteTable(
+  "google_api_usage",
+  {
+    // "psi" or "crux" per minute, "psi-day" per day.
+    api: text("api").notNull(),
+    // YYYY-MM-DDTHH:MM for a minute, YYYY-MM-DD for a day (UTC).
+    period: text("period").notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.api, table.period] })],
 );

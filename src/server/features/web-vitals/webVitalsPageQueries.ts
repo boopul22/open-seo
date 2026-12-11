@@ -1,8 +1,19 @@
-import { and, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import {
+  webVitalsCruxMetrics,
   webVitalsPages,
   webVitalsPsiOpportunities,
   webVitalsPsiResults,
@@ -171,7 +182,67 @@ async function pruneOldRuns(projectId: string, keep: number) {
   }
 }
 
+/** The newest PageSpeed results stored for one page (any spelling given). */
+async function listPsiForUrl(projectId: string, urls: string[]) {
+  const results = await db
+    .select()
+    .from(webVitalsPsiResults)
+    .where(
+      and(
+        eq(webVitalsPsiResults.projectId, projectId),
+        inArray(webVitalsPsiResults.url, urls),
+      ),
+    )
+    .orderBy(desc(webVitalsPsiResults.createdAt))
+    .limit(20);
+  const ids = results.map((result) => result.id);
+  const opportunities =
+    ids.length === 0
+      ? []
+      : await db
+          .select()
+          .from(webVitalsPsiOpportunities)
+          .where(inArray(webVitalsPsiOpportunities.resultId, ids))
+          .orderBy(asc(webVitalsPsiOpportunities.position));
+  return results.map((result) => ({
+    ...result,
+    opportunities: opportunities.filter((o) => o.resultId === result.id),
+  }));
+}
+
+/** One page's stored CrUX points since a date, oldest first. */
+async function listCruxForUrl(
+  projectId: string,
+  urls: string[],
+  sinceDate: string,
+) {
+  return db
+    .select({
+      scope: webVitalsCruxMetrics.scope,
+      url: webVitalsCruxMetrics.url,
+      formFactor: webVitalsCruxMetrics.formFactor,
+      metric: webVitalsCruxMetrics.metric,
+      periodEnd: webVitalsCruxMetrics.periodEnd,
+      p75: webVitalsCruxMetrics.p75,
+      goodShare: webVitalsCruxMetrics.goodShare,
+      needsImprovementShare: webVitalsCruxMetrics.needsImprovementShare,
+      poorShare: webVitalsCruxMetrics.poorShare,
+    })
+    .from(webVitalsCruxMetrics)
+    .where(
+      and(
+        eq(webVitalsCruxMetrics.projectId, projectId),
+        eq(webVitalsCruxMetrics.scope, "page"),
+        inArray(webVitalsCruxMetrics.url, urls),
+        gte(webVitalsCruxMetrics.periodEnd, sinceDate),
+      ),
+    )
+    .orderBy(asc(webVitalsCruxMetrics.periodEnd));
+}
+
 export const WebVitalsPageQueries = {
+  listPsiForUrl,
+  listCruxForUrl,
   syncDiscoveredPages,
   setRunChecksTotal,
   listRunIdsWithResults,

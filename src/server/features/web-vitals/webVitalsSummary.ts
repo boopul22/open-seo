@@ -64,7 +64,7 @@ function cruxTargetKey(row: Pick<CruxRow, "scope" | "url" | "formFactor">) {
   return `${row.scope}|${row.url}|${row.formFactor}`;
 }
 
-function summarizeCrux(rows: CruxRow[], regressions: Regression[]) {
+export function summarizeCrux(rows: CruxRow[], regressions: Regression[]) {
   // Rows arrive sorted by periodEnd, oldest first.
   const targets = new Map<
     string,

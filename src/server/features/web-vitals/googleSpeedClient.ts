@@ -1,4 +1,5 @@
 import type { FormFactor, PsiStrategy } from "@/shared/web-vitals";
+import { takeGoogleQuota, type GoogleApi } from "./googleQuota";
 import {
   parseCruxHistory,
   parseCruxRecord,
@@ -8,10 +9,9 @@ import {
 } from "./googleSpeedParsers";
 
 // Google's Chrome UX Report and PageSpeed Insights APIs, called with one API
-// key (GOOGLE_PSI_API_KEY). Default quotas: CrUX 150 queries a minute; PSI
-// 240 a minute and 25,000 a day. A weekly run makes at most ~28 CrUX and 12
-// PSI calls per project; the caller paces them well below those limits, and
-// every call backs off and retries on 429 and 5xx.
+// key (GOOGLE_PSI_API_KEY). Every call, retries included, first takes a slot
+// in the shared per-minute quota (googleQuota.ts), and backs off and retries
+// on 429 and 5xx.
 
 const CRUX_BASE = "https://chromeuxreport.googleapis.com/v1/records";
 const PSI_URL = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
@@ -63,11 +63,13 @@ async function errorMessage(response: Response): Promise<string> {
 
 /** Fetch JSON, retrying 429 and 5xx. Returns null on 404 (CrUX: no data). */
 async function fetchGoogleJson(
+  api: GoogleApi,
   url: string,
   init: RequestInit,
   timeoutMs: number,
 ): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
+    await takeGoogleQuota(api);
     let response: Response;
     try {
       response = await fetch(url, {
@@ -111,6 +113,7 @@ async function queryCrux(
   formFactor: FormFactor,
 ): Promise<unknown> {
   return fetchGoogleJson(
+    "crux",
     `${CRUX_BASE}:${endpoint}?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
@@ -163,6 +166,7 @@ export async function fetchPsiRaw(
   const params = new URLSearchParams({ url, strategy, key: apiKey });
   for (const category of categories) params.append("category", category);
   const body = await fetchGoogleJson(
+    "psi",
     `${PSI_URL}?${params.toString()}`,
     { method: "GET" },
     PSI_TIMEOUT_MS,

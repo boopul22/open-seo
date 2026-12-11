@@ -3,6 +3,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   real,
   text,
   uniqueIndex,
@@ -132,4 +133,14 @@ export const webVitalsPsiOpportunities = pgTable(
   (table) => [
     index("web_vitals_psi_opportunities_result_idx").on(table.resultId),
   ],
+);
+
+export const googleApiUsage = pgTable(
+  "google_api_usage",
+  {
+    api: text("api").notNull(),
+    period: text("period").notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.api, table.period] })],
 );

@@ -10,6 +10,7 @@ const ROOTS = [
   "src/server/workflows/WebVitalsWorkflow.ts",
   "src/serverFunctions/webVitals.ts",
   "src/server/mcp/tools/get-web-vitals.ts",
+  "src/server/mcp/tools/get-page-speed.ts",
   "src/client/features/web-vitals",
   // The site audit's Lighthouse step runs through PageSpeed Insights too.
   "src/server/lib/audit/lighthouse.ts",

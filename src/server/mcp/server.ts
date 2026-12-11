@@ -126,6 +126,7 @@ import {
   listSiteAuditsTool,
 } from "@/server/mcp/tools/site-audit-cleanup-tools";
 import { whoamiTool } from "@/server/mcp/tools/whoami";
+import { getPageSpeedTool } from "@/server/mcp/tools/get-page-speed";
 import { getWebVitalsTool } from "@/server/mcp/tools/get-web-vitals";
 import { explorePromptTool } from "@/server/mcp/tools/explore-prompt";
 import { registerWidgetResource } from "@/server/mcp/widget-resource";
@@ -339,6 +340,7 @@ export function registerOpenSeoTools(
   register(getAuditPagesTool);
   register(getAuditLighthouseTool);
   register(getWebVitalsTool);
+  register(getPageSpeedTool);
   register(getReportFormatTool);
   register(saveReportTool);
   register(listReportsTool);

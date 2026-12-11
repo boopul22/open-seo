@@ -24,14 +24,73 @@ const inputSchema = {
     .describe(
       "Weeks of Chrome UX Report trend to include per metric. Defaults to 4.",
     ),
+  device: z
+    .enum(["mobile", "desktop"])
+    .optional()
+    .describe("Device for the page list and fixes. Defaults to mobile."),
+  filter: z
+    .enum(["all", "slow", "poor-field", "failed", "no-field-data"])
+    .optional()
+    .describe(
+      "Which pages to list: all (default), slow (Performance under 50), poor-field (real-user Core Web Vitals rated poor), failed (PageSpeed could not check the page), or no-field-data.",
+    ),
+  search: z
+    .string()
+    .max(200)
+    .optional()
+    .describe("Only list pages whose URL contains this text, e.g. /blog/."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe("Pages to list, slowest first. Defaults to 25."),
+  offset: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Pages to skip, to page through the list. Defaults to 0."),
 } as const;
 
 type Args = z.infer<z.ZodObject<typeof inputSchema>>;
 
 const DEVICE: Record<string, string> = { PHONE: "mobile", DESKTOP: "desktop" };
 
-// Lines kept for lists that grow with the site.
+// Regressions listed; the rest are counted.
 const MAX_LISTED = 25;
+
+type Page = Awaited<
+  ReturnType<typeof WebVitalsService.getOverview>
+>["pages"][number];
+type Filter = NonNullable<Args["filter"]>;
+
+function pageMatches(page: Page, device: Args["device"], filter: Filter) {
+  const scores = device === "desktop" ? page.desktop : page.mobile;
+  const field = device === "desktop" ? page.cruxDesktop : page.cruxPhone;
+  if (filter === "failed") return Boolean(scores?.errorMessage);
+  if (filter === "slow") {
+    return typeof scores?.performance === "number" && scores.performance < 50;
+  }
+  if (filter === "poor-field") return field?.rating === "poor";
+  if (filter === "no-field-data") return !field;
+  return true;
+}
+
+function pageLine(page: Page, device: Args["device"]) {
+  const scores = device === "desktop" ? page.desktop : page.mobile;
+  const field = device === "desktop" ? page.cruxDesktop : page.cruxPhone;
+  const lab = !scores
+    ? "not checked yet"
+    : scores.errorMessage
+      ? `failed (${scores.errorMessage.slice(0, 120)})`
+      : `Perf ${scores.performance ?? "—"}${scores.performanceChange ? ` (${signed(scores.performanceChange)})` : ""}, SEO ${scores.seo ?? "—"}, A11y ${scores.accessibility ?? "—"}, BP ${scores.bestPractices ?? "—"}`;
+  const fieldText = field
+    ? `field ${field.rating}${field.lcp !== null ? ` LCP ${formatMetricValue("lcp", field.lcp)}` : ""}${field.inp !== null ? ` INP ${formatMetricValue("inp", field.inp)}` : ""}${field.cls !== null ? ` CLS ${formatMetricValue("cls", field.cls)}` : ""}`
+    : "no field data";
+  return `- ${page.url} | ${lab} | ${fieldText}`;
+}
 
 function signed(value: number, digits = 0): string {
   const rounded = Number(value.toFixed(digits));
@@ -43,7 +102,7 @@ export const getWebVitalsTool = {
   config: {
     title: "Get Web Vitals",
     description:
-      "Read the project's weekly Google speed check, which covers every live page of the website (found in its sitemaps each run). Returns Chrome UX Report field data for the whole site (real Chrome users, 28-day p75 of LCP, INP, CLS, FCP and TTFB with good/needs-improvement/poor shares, phone and desktop), the home page's PageSpeed Insights scores (Performance, SEO, Accessibility, Best Practices), a summary of all pages (how many were checked, failed, and rated poor), the 25 slowest pages on mobile, the most common fixes across pages, and `regressions`: metrics whose rating got worse since last week and scores that dropped 10 or more points. Runs every Monday; uses no credits. Pages with little traffic have no Chrome UX Report data.",
+      "Read the project's weekly Google speed check, which covers every live page of the website (found in its sitemaps each run). Returns Chrome UX Report field data for the whole site (real Chrome users, 28-day p75 of LCP, INP, CLS, FCP and TTFB with good/needs-improvement/poor shares, phone and desktop), the home page's PageSpeed Insights scores (Performance, SEO, Accessibility, Best Practices), a summary of all pages (how many were checked, failed, and rated poor), a page list with every page's lab scores and field-data rating (filter by slow, poor field data, failed or URL; sorted slowest first; page through it with limit and offset), the most common fixes across pages, and `regressions`: metrics whose rating got worse since last week and scores that dropped 10 or more points. Runs every Monday; uses no credits. Pages with little traffic have no Chrome UX Report data.",
     inputSchema,
     outputSchema: z.looseObject({
       keyConfigured: z.boolean(),
@@ -53,8 +112,10 @@ export const getWebVitalsTool = {
         .nullable(),
       crux: z.array(z.looseObject({ url: z.string(), formFactor: z.string() })),
       psi: z.array(z.looseObject({ url: z.string(), strategy: z.string() })),
-      pagesChecked: z.number(),
-      slowestPages: z.array(z.looseObject({ url: z.string() })),
+      pagesTotal: z.number(),
+      pagesMatched: z.number(),
+      pages: z.array(z.looseObject({ url: z.string() })),
+      nextOffset: z.number().nullable(),
       regressions: z.array(z.looseObject({ message: z.string() })),
       ...optionalMetaOutputSchema,
     }),
@@ -84,10 +145,29 @@ export const getWebVitalsTool = {
     const { pages } = overview;
     const checked = pages.filter((p) => p.mobile && !p.mobile.errorMessage);
     const failed = pages.filter((p) => p.mobile?.errorMessage);
-    const slowest = sort(
-      checked.filter((p) => p.mobile?.performance !== null),
-      (a, b) => (a.mobile?.performance ?? 0) - (b.mobile?.performance ?? 0),
-    ).slice(0, MAX_LISTED);
+    const device = args.device ?? "mobile";
+    const filter = args.filter ?? "all";
+    const search = args.search?.trim().toLowerCase();
+    const perf = (p: Page) =>
+      (device === "desktop" ? p.desktop : p.mobile)?.performance ?? null;
+    const matched = sort(
+      pages.filter(
+        (p) =>
+          pageMatches(p, device, filter) &&
+          (!search || p.url.toLowerCase().includes(search)),
+      ),
+      (a, b) => {
+        const pa = perf(a);
+        const pb = perf(b);
+        if (pa === null || pb === null)
+          return pa === pb ? 0 : pa === null ? 1 : -1;
+        return pa - pb;
+      },
+    );
+    const offset = args.offset ?? 0;
+    const listed = matched.slice(offset, offset + (args.limit ?? 25));
+    const nextOffset =
+      offset + listed.length < matched.length ? offset + listed.length : null;
     lines.push(
       "",
       `## Pages: ${pages.length} live pages, ${checked.length} checked on mobile, ${failed.length} failed`,
@@ -141,18 +221,21 @@ export const getWebVitalsTool = {
       lines.push(`${result.strategy}: ${scores}`);
     }
 
-    lines.push("", "## Slowest pages (mobile Performance)");
-    if (slowest.length === 0) lines.push("No PageSpeed results yet.");
-    for (const page of slowest) {
-      const field = page.cruxPhone
-        ? `, field data ${page.cruxPhone.rating}`
-        : "";
-      lines.push(`- ${page.mobile?.performance} ${page.url}${field}`);
+    lines.push(
+      "",
+      `## Pages (${device}, ${filter}${search ? `, URL contains "${search}"` : ""}), slowest first: ${listed.length === 0 ? "none" : `${offset + 1}-${offset + listed.length} of ${matched.length}`}`,
+    );
+    lines.push(...listed.map((page) => pageLine(page, device)));
+    if (nextOffset !== null) {
+      lines.push(`More: call again with offset ${nextOffset}.`);
     }
+    lines.push(
+      "Use get_page_speed with a page's URL for its full metrics, trend and fixes.",
+    );
 
-    lines.push("", "## Most common fixes (mobile)");
-    if (overview.fixes.mobile.length === 0) lines.push("None.");
-    for (const fix of overview.fixes.mobile) {
+    lines.push("", `## Most common fixes (${device})`);
+    if (overview.fixes[device].length === 0) lines.push("None.");
+    for (const fix of overview.fixes[device]) {
       lines.push(
         `- ${fix.title}: ${fix.pages} pages${fix.savingsMs > 0 ? `, up to ${formatMetricValue("lcp", fix.savingsMs)} saved` : ""}`,
       );
@@ -164,9 +247,12 @@ export const getWebVitalsTool = {
       lastRun: overview.lastRun,
       crux: overview.crux,
       psi: overview.psi,
+      pagesTotal: pages.length,
       pagesChecked: checked.length,
       pagesFailed: failed.length,
-      slowestPages: slowest,
+      pagesMatched: matched.length,
+      pages: listed,
+      nextOffset,
       fixes: overview.fixes,
       regressions: overview.regressions.slice(0, MAX_LISTED),
     };

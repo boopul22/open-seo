@@ -174,4 +174,5 @@ export const {
   webVitalsCruxMetrics,
   webVitalsPsiResults,
   webVitalsPsiOpportunities,
+  googleApiUsage,
 } = schema;

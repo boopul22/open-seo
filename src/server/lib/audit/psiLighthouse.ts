@@ -19,16 +19,6 @@ import {
 export const PSI_KEY_MISSING_MESSAGE =
   "Google API key not set: Lighthouse check skipped";
 
-// PSI allows 30 calls a minute for this key. Calls start at least 3 s apart
-// per isolate (20 a minute), however many pages the audit checks at once.
-const PSI_START_GAP_MS = 3_000;
-let nextStart = 0;
-async function psiSlot() {
-  const now = Date.now();
-  const wait = Math.max(0, nextStart - now);
-  nextStart = Math.max(now, nextStart) + PSI_START_GAP_MS;
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-}
 
 const psiResponseSchema = z.object({
   lighthouseResult: z.object({
@@ -97,14 +87,16 @@ export function parsePsiLighthousePayload(
   return payload;
 }
 
-/** One Lighthouse check through PageSpeed Insights; null when the key is missing. */
+/**
+ * One Lighthouse check through PageSpeed Insights; null when the key is
+ * missing. The call waits its turn in the shared Google quota (googleQuota.ts).
+ */
 export async function fetchPsiLighthouse(input: {
   url: string;
   strategy: "mobile" | "desktop";
 }): Promise<StoredLighthousePayload | null> {
   const apiKey = await getGoogleApiKey();
   if (!apiKey) return null;
-  await psiSlot();
   const body = await fetchPsiRaw(apiKey, input.url, input.strategy);
   return parsePsiLighthousePayload(body, input);
 }
