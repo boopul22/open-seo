@@ -48,24 +48,26 @@ export function WebVitalsPage({ projectId }: { projectId: string }) {
       ? getStandardErrorMessage(run.error, "Could not start the check.")
       : null;
 
-  const action = overview?.runProgress ? (
-    <JobMeter
-      label="Checking"
-      done={overview.runProgress.done}
-      total={overview.runProgress.total}
-      unit="PageSpeed checks"
-      title="Chrome UX Report and PageSpeed Insights, a few minutes per project"
-    />
-  ) : (
-    <Btn
-      variant="primary"
-      pending={run.isPending}
-      disabled={!overview?.keyConfigured || !overview.domain}
-      onClick={() => run.mutate()}
-    >
-      Run now
-    </Btn>
-  );
+  const action =
+    !overview?.keyConfigured ||
+    !overview.domain ? null : overview.runProgress ? (
+      <JobMeter
+        label="Checking"
+        done={overview.runProgress.done}
+        total={overview.runProgress.total}
+        unit="PageSpeed checks"
+        title="Chrome UX Report and PageSpeed Insights, a few minutes per project"
+      />
+    ) : (
+      <Btn
+        variant="primary"
+        pending={run.isPending}
+        disabled={!overview?.keyConfigured || !overview.domain}
+        onClick={() => run.mutate()}
+      >
+        Run now
+      </Btn>
+    );
 
   return (
     <PageFrame
@@ -75,7 +77,7 @@ export function WebVitalsPage({ projectId }: { projectId: string }) {
           description="Real-user speed from Google's Chrome UX Report and PageSpeed Insights scores, checked every Monday."
           actions={
             <div className="o-wv-head-actions">
-              {overview &&
+              {overview?.keyConfigured &&
               (overview.crux.length > 0 || overview.psi.length > 0) ? (
                 <Seg
                   label="Device"

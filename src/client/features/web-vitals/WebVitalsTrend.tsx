@@ -68,6 +68,7 @@ export function WebVitalsTrend({
           />
           <ReferenceLine
             y={info.good}
+            className="o-wv-ref-good"
             stroke="var(--o-good)"
             strokeDasharray="4 4"
             label={{
@@ -79,6 +80,7 @@ export function WebVitalsTrend({
           />
           <ReferenceLine
             y={info.poor}
+            className="o-wv-ref-poor"
             stroke="var(--o-bad)"
             strokeDasharray="4 4"
             label={{

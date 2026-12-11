@@ -181,7 +181,7 @@ export function PagesPanel({
       id: "crux",
       header: "Field data",
       help: "Core Web Vitals for this page from real Chrome users. Pages with little traffic have none.",
-      width: "minmax(120px, 150px)",
+      width: "minmax(150px, 190px)",
       hideBelow: 560,
       cell: (row) => {
         const status = cruxStatus(row.crux);
@@ -246,18 +246,21 @@ export function PagesPanel({
         columns={columns}
         rows={rows}
         getRowId={(row) => row.id}
-        rowActions={(row) =>
-          row.pageId ? (
-            <button
-              type="button"
-              className="o-btn o-btn-quiet o-sm o-icon-btn"
-              aria-label={`Stop checking ${row.url}`}
-              title="Stop checking this page"
-              onClick={() => remove.mutate(row.pageId!)}
-            >
-              <TrashIcon aria-hidden />
-            </button>
-          ) : null
+        rowActions={
+          overview.pages.length === 0
+            ? undefined
+            : (row) =>
+                row.pageId ? (
+                  <button
+                    type="button"
+                    className="o-btn o-btn-quiet o-sm o-icon-btn"
+                    aria-label={`Stop checking ${row.url}`}
+                    title="Stop checking this page"
+                    onClick={() => remove.mutate(row.pageId!)}
+                  >
+                    <TrashIcon aria-hidden />
+                  </button>
+                ) : null
         }
         actionsWidth="44px"
       />
