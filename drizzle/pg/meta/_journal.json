@@ -421,6 +421,13 @@
       "when": 1797241177437,
       "tag": "0059_gsc_page_indexing",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797246060243,
+      "tag": "0060_google_grant_alerts",
+      "breakpoints": true
     }
   ]
 }

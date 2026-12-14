@@ -1,9 +1,6 @@
-import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "@/db";
 import { account } from "@/db/schema";
-import { getAuth } from "@/lib/auth";
 import { resolveUserContextFromHeaders } from "@/middleware/ensure-user/resolve";
 import { AppError } from "@/server/lib/errors";
 import { responseForAppError } from "@/server/lib/http-errors";
@@ -34,6 +31,13 @@ import {
   getCodeVerifier,
 } from "./googleOAuthState";
 import { ownGoogleCallbackDisabled } from "./googleAccess";
+import { GoogleGrantAlerts } from "./GoogleGrantAlerts";
+import {
+  fetchTokens,
+  TOKEN_TIMEOUT_MS,
+  tokenCrypto,
+  type GoogleTokenResponse,
+} from "./googleTokenEndpoint";
 
 /**
  * Google data grants (Search Console, Analytics) are linked here rather than
@@ -50,12 +54,9 @@ import { ownGoogleCallbackDisabled } from "./googleAccess";
  */
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
-const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 // Refresh when the stored access token is within this many ms of expiry.
 const ACCESS_TOKEN_SKEW_MS = 5_000;
-// Google's token endpoint answers in well under a second; past this it is down.
-const TOKEN_TIMEOUT_MS = 10_000;
 
 export type GoogleOAuthIntegration = {
   provider: GoogleLinkProvider;
@@ -85,16 +86,6 @@ export const GA4_INTEGRATION: GoogleOAuthIntegration = {
   requiredScope: GA4_DATA_SCOPE,
 };
 
-const googleTokenResponseSchema = z.object({
-  access_token: z.string().min(1),
-  expires_in: z.number().optional(),
-  refresh_token: z.string().optional(),
-  scope: z.string().optional(),
-  id_token: z.string().optional(),
-});
-
-type GoogleTokenResponse = z.infer<typeof googleTokenResponseSchema>;
-
 /** Same-origin path to return to after consent. A pathname can start with
  *  `//host`, which browsers treat as protocol-relative, so the reduced path is
  *  re-parsed to prove it still resolves to our origin. */
@@ -115,23 +106,6 @@ function getRedirectUri(
   integration: GoogleOAuthIntegration,
 ) {
   return `${publicOrigin}${integration.callbackPath}`;
-}
-
-/** Token encryption matches Better Auth's own `account` rows so grants
- *  written before this module (and google social-login rows) stay readable. */
-async function tokenCrypto() {
-  const ctx = await getAuth().$context;
-  const enabled = Boolean(ctx.options.account?.encryptOAuthTokens);
-  return {
-    encrypt: (value: string) =>
-      enabled
-        ? symmetricEncrypt({ key: ctx.secretConfig, data: value })
-        : value,
-    decrypt: (value: string) =>
-      enabled
-        ? symmetricDecrypt({ key: ctx.secretConfig, data: value })
-        : value,
-  };
 }
 
 async function upsertGrant(input: {
@@ -177,20 +151,11 @@ async function upsertGrant(input: {
         updatedAt: new Date(),
       },
     });
-}
-
-/** Google's token endpoint; null when it rejects the grant. A slow endpoint
- *  rejects with a TimeoutError instead, which callers must not read as a
- *  revoked grant. */
-async function fetchTokens(params: Record<string, string>) {
-  const response = await fetch(GOOGLE_TOKEN_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(params),
-    signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
+  await GoogleGrantAlerts.clear({
+    userId: input.userId,
+    providerId: input.integration.providerId,
+    googleAccountId: input.googleAccountId,
   });
-  if (!response.ok) return null;
-  return googleTokenResponseSchema.parse(await response.json());
 }
 
 export async function createGoogleAuthorizationUrl(input: {
@@ -280,9 +245,9 @@ async function handleGoogleOAuthCallback(input: {
   if (googleError) return fail(googleError);
   const code = url.searchParams.get("code");
   if (!code) return fail("missing_code");
-  let tokens: GoogleTokenResponse | null;
+  let exchanged: Awaited<ReturnType<typeof fetchTokens>>;
   try {
-    tokens = await fetchTokens({
+    exchanged = await fetchTokens({
       code,
       client_id: config.clientId,
       client_secret: config.clientSecret,
@@ -297,7 +262,8 @@ async function handleGoogleOAuthCallback(input: {
   } catch {
     return fail("oauth_code_verification_failed");
   }
-  if (!tokens) return fail("oauth_code_verification_failed");
+  if (!exchanged.ok) return fail("oauth_code_verification_failed");
+  const tokens = exchanged.tokens;
   // Google's consent screen lets the user approve sign-in while leaving the
   // Search Console or Analytics box unchecked. That grant gets a 403 on every
   // API call, so send them back to check it rather than saving it. An omitted
@@ -348,6 +314,7 @@ export async function getGoogleAccessToken(input: {
   const [grant] = await db
     .select({
       id: account.id,
+      googleAccountId: account.accountId,
       accessToken: account.accessToken,
       refreshToken: account.refreshToken,
       accessTokenExpiresAt: account.accessTokenExpiresAt,
@@ -367,7 +334,14 @@ export async function getGoogleAccessToken(input: {
   const fresh =
     expiresAt !== undefined && expiresAt - Date.now() > ACCESS_TOKEN_SKEW_MS;
   if (fresh && grant.accessToken) return decrypt(grant.accessToken);
+  const grantRef = {
+    accountRowId: grant.id,
+    userId: input.userId,
+    providerId: input.providerId,
+    googleAccountId: grant.googleAccountId,
+  };
   if (!grant.refreshToken) {
+    await GoogleGrantAlerts.recordFailure(grantRef, "no refresh token");
     // Google only issues a refresh token on the first consent, so a grant
     // without one cannot recover once its access token expires. Failing here
     // lets the GSC/GA4 clients ask for a reconnect instead of sending a dead
@@ -383,15 +357,23 @@ export async function getGoogleAccessToken(input: {
       "Google OAuth is not configured.",
     );
   }
-  const tokens = await fetchTokens({
+  const refreshed = await fetchTokens({
     client_id: config.clientId,
     client_secret: config.clientSecret,
     refresh_token: await decrypt(grant.refreshToken),
     grant_type: "refresh_token",
   });
-  if (!tokens) {
-    throw new Error(`Google refused to refresh the ${input.providerId} grant.`);
+  if (!refreshed.ok) {
+    // invalid_grant is Google's answer for an expired or revoked sign-in;
+    // anything else (a bad client config, an outage) is not the user's to fix.
+    if (refreshed.error.startsWith("invalid_grant")) {
+      await GoogleGrantAlerts.recordFailure(grantRef, refreshed.error);
+    }
+    throw new Error(
+      `Google refused to refresh the ${input.providerId} grant (${refreshed.error}).`,
+    );
   }
+  const tokens = refreshed.tokens;
   await db
     .update(account)
     .set({
@@ -406,6 +388,7 @@ export async function getGoogleAccessToken(input: {
       updatedAt: new Date(),
     })
     .where(eq(account.id, grant.id));
+  await GoogleGrantAlerts.clearByRow(grant.id);
   return tokens.access_token;
 }
 

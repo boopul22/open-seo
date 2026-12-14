@@ -7,7 +7,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
-import { organization } from "./better-auth-schema";
+import { account, organization, user } from "./better-auth-schema";
 import { projects } from "./app.schema";
 
 // Connected Google Search Console property per project.
@@ -177,4 +177,26 @@ export const gscIndexingRichResults = sqliteTable(
     ),
     index("gsc_indexing_rich_results_url_idx").on(table.urlId),
   ],
+);
+
+// A Google grant (Search Console or Analytics) that Google stopped honouring:
+// written when a token refresh is refused, removed when the user reconnects or
+// a refresh succeeds again. Drives the app banner, the MCP notice and the
+// one-time email.
+export const googleGrantAlerts = sqliteTable(
+  "google_grant_alerts",
+  {
+    accountRowId: text("account_row_id")
+      .primaryKey()
+      .references(() => account.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    providerId: text("provider_id").notNull(),
+    googleAccountId: text("google_account_id").notNull(),
+    reason: text("reason").notNull(),
+    failedAt: text("failed_at").notNull(),
+    notifiedAt: text("notified_at"),
+  },
+  (table) => [index("google_grant_alerts_user_idx").on(table.userId)],
 );

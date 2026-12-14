@@ -336,3 +336,9 @@ export function urlInProperty(siteUrl: string, url: string): boolean {
 export function searchConsoleIndexingUrl(siteUrl: string): string {
   return `https://search.google.com/search-console/index?resource_id=${encodeURIComponent(siteUrl)}`;
 }
+
+// The two ways Google stops answering for a property. The app's banner
+// carries the Reconnect button.
+const RECONNECT = "Reconnect Google to restore it.";
+export const GSC_GRANT_EXPIRED_MESSAGE = `Google stopped accepting OpenSEO's access for this Google account (the sign-in expired or was revoked). ${RECONNECT}`;
+export const GSC_ACCESS_DENIED_MESSAGE = `Search Console denied access to this property: the connected Google account may have lost permission for it. ${RECONNECT}`;

@@ -155,6 +155,7 @@ export const {
   gscIndexingRuns,
   gscIndexingDaily,
   gscIndexingRichResults,
+  googleGrantAlerts,
   telemetryState,
   aiTrackers,
   aiPrompts,

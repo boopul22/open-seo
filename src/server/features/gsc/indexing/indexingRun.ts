@@ -9,7 +9,11 @@ import {
   takeUrlInspectionQuota,
   URL_INSPECTION_DAILY_BUDGET,
 } from "@/server/features/web-vitals/googleQuota";
-import { urlInProperty } from "@/shared/gsc-indexing";
+import {
+  urlInProperty,
+  GSC_ACCESS_DENIED_MESSAGE,
+  GSC_GRANT_EXPIRED_MESSAGE,
+} from "@/shared/gsc-indexing";
 import { IndexingRepository, type DiscoveredUrl } from "./IndexingRepository";
 import { IndexingReportQueries } from "./indexingReportQueries";
 
@@ -330,13 +334,11 @@ export async function finishRun(
 
 // A step's error reaches the workflow as text ("Error: GscTokenError: …
 // (remote)"), so the run's message is chosen from it.
-const RECONNECT_MESSAGE =
-  "Search Console stopped answering for this property: the connection expired or lost access. Reconnect it in Integrations.";
-
 export async function failRun(runId: string, message: string) {
-  const readable =
-    /GscTokenError|GscApiError.*\b(401|403)\b|denied access/.test(message)
-      ? RECONNECT_MESSAGE
+  const readable = message.includes("GscTokenError")
+    ? GSC_GRANT_EXPIRED_MESSAGE
+    : /GscApiError.*\b(401|403)\b|denied access/.test(message)
+      ? GSC_ACCESS_DENIED_MESSAGE
       : message.replace(/^Error: /, "").replace(/ \(remote\)$/, "");
   await IndexingRepository.finishRun(runId, "failed", readable.slice(0, 2000));
 }

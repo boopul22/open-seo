@@ -86,6 +86,10 @@ declare namespace Cloudflare {
     // Google API key for the weekly speed check (Chrome UX Report and
     // PageSpeed Insights APIs). Unset: the Web Vitals tab says so.
     GOOGLE_PSI_API_KEY?: string;
+    // Optional: emails a user when a Google connection stops working
+    // (Resend API key + a verified sender, e.g. "OpenSEO <alerts@example.com>").
+    RESEND_API_KEY?: string;
+    ALERT_EMAIL_FROM?: string;
     WEB_VITALS_WORKFLOW: Workflow<
       // oxlint-disable-next-line typescript-eslint/consistent-type-imports -- preserve ambient Env augmentation
       import("./server/workflows/WebVitalsWorkflow").WebVitalsPayload

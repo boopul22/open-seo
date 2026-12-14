@@ -8,7 +8,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { organization } from "./better-auth-schema";
+import { account, organization, user } from "./better-auth-schema";
 import { projects } from "./app.schema";
 
 // See src/db/pg/app.schema.ts for why timestamps are ISO-8601 UTC text.
@@ -152,4 +152,26 @@ export const gscIndexingRichResults = pgTable(
     ),
     index("gsc_indexing_rich_results_url_idx").on(table.urlId),
   ],
+);
+
+// A Google grant (Search Console or Analytics) that Google stopped honouring:
+// written when a token refresh is refused, removed when the user reconnects or
+// a refresh succeeds again. Drives the app banner, the MCP notice and the
+// one-time email.
+export const googleGrantAlerts = pgTable(
+  "google_grant_alerts",
+  {
+    accountRowId: text("account_row_id")
+      .primaryKey()
+      .references(() => account.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    providerId: text("provider_id").notNull(),
+    googleAccountId: text("google_account_id").notNull(),
+    reason: text("reason").notNull(),
+    failedAt: text("failed_at").notNull(),
+    notifiedAt: text("notified_at"),
+  },
+  (table) => [index("google_grant_alerts_user_idx").on(table.userId)],
 );

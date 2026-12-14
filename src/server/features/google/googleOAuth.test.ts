@@ -26,6 +26,14 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
+// Expiry alerts have their own table; this suite covers the grant itself.
+vi.mock("./GoogleGrantAlerts", () => ({
+  GoogleGrantAlerts: {
+    recordFailure: vi.fn(),
+    clear: vi.fn(),
+    clearByRow: vi.fn(),
+  },
+}));
 vi.mock("@/lib/auth", () => ({ getAuth: mocks.getAuth }));
 vi.mock("./googleIdToken", () => ({
   getGoogleAccountId: mocks.getGoogleAccountId,

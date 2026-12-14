@@ -142,6 +142,10 @@ import {
   showSearchConsolePerformanceTool,
   showSerpResultsTool,
 } from "@/server/mcp/tools/widget-tools";
+import {
+  GoogleGrantAlerts,
+  grantAlertText,
+} from "@/server/features/google/GoogleGrantAlerts";
 
 export type ToolSchema = z.ZodType | z.ZodRawShape;
 
@@ -247,6 +251,17 @@ function registerOpenSeoTool<Input extends ToolSchema>(
         args as ToolArgs<Input>,
         toolContext,
       );
+      // A Google connection that stopped working is said on every reply, so
+      // an agent tells the user to reconnect instead of reading stale data.
+      const alerts = await GoogleGrantAlerts.listForUser(
+        toolContext.auth.userId,
+      );
+      if (alerts.length > 0) {
+        result.content = [
+          ...result.content,
+          { type: "text", text: grantAlertText(alerts) },
+        ];
+      }
       if (!supportsApps || !widgetSource.success) return result;
       return rememberWidgetResult(
         widgetSource.data,

@@ -16,6 +16,8 @@ import {
   reasonSource,
   searchConsoleIndexingUrl,
   type IndexingStatus,
+  GSC_ACCESS_DENIED_MESSAGE,
+  GSC_GRANT_EXPIRED_MESSAGE,
 } from "@/shared/gsc-indexing";
 import { IndexingRepository } from "./IndexingRepository";
 import {
@@ -325,14 +327,16 @@ const NOT_CONNECTED: Failure = {
 
 function gscFailure(error: unknown): Failure {
   if (error instanceof GscTokenError) {
+    return { ok: false, message: GSC_GRANT_EXPIRED_MESSAGE };
+  }
+  if (error instanceof GscApiError) {
+    const denied =
+      (error.status === 401 || error.status === 403) && !error.apiDisabled;
     return {
       ok: false,
-      message:
-        "The Search Console connection has expired. Reconnect it in Integrations.",
+      message: denied ? GSC_ACCESS_DENIED_MESSAGE : error.message,
     };
   }
-  if (error instanceof GscApiError)
-    return { ok: false, message: error.message };
   throw error;
 }
 

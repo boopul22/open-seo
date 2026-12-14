@@ -19,7 +19,6 @@ import {
 export const PSI_KEY_MISSING_MESSAGE =
   "Google API key not set: Lighthouse check skipped";
 
-
 const psiResponseSchema = z.object({
   lighthouseResult: z.object({
     requestedUrl: z.string().optional(),

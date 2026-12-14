@@ -379,6 +379,10 @@ const dataEnv = {
   GOOGLE_MAPS_API_KEY: optionalSecret("GOOGLE_MAPS_API_KEY"),
   // Weekly Web Vitals check: Chrome UX Report + PageSpeed Insights.
   GOOGLE_PSI_API_KEY: optionalSecret("GOOGLE_PSI_API_KEY"),
+  // Email when a Google connection stops working. Unset = no email; the app
+  // banner and MCP notices still show.
+  RESEND_API_KEY: optionalSecret("RESEND_API_KEY"),
+  ALERT_EMAIL_FROM: optionalVar("ALERT_EMAIL_FROM"),
   // Sign in with ChatGPT (hosted only). Unset = no button.
   OPENAI_SIWC_CLIENT_ID: optionalVar("OPENAI_SIWC_CLIENT_ID"),
   OPENAI_SIWC_CLIENT_SECRET: optionalSecret("OPENAI_SIWC_CLIENT_SECRET"),

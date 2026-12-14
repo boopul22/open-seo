@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   selectLimit: vi.fn(),
   updateSet: vi.fn(),
   getAuth: vi.fn(),
+  recordFailure: vi.fn(),
 }));
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
@@ -29,6 +30,13 @@ vi.mock("@/db", () => ({
   },
 }));
 vi.mock("@/lib/auth", () => ({ getAuth: mocks.getAuth }));
+vi.mock("./GoogleGrantAlerts", () => ({
+  GoogleGrantAlerts: {
+    recordFailure: mocks.recordFailure,
+    clear: vi.fn(),
+    clearByRow: vi.fn(),
+  },
+}));
 vi.mock("./oauth-config", () => ({
   getGoogleOAuthClientConfig: mocks.getGoogleOAuthClientConfig,
 }));
@@ -107,15 +115,27 @@ describe("getGoogleAccessToken", () => {
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it("rejects when Google refuses the refresh", async () => {
+  it("rejects when Google refuses the refresh, and flags an expired grant", async () => {
     mocks.selectLimit.mockResolvedValue([
       { ...grant, accessTokenExpiresAt: null },
     ]);
-    mocks.fetch.mockResolvedValue(new Response("", { status: 400 }));
+    mocks.fetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: "invalid_grant",
+          error_description: "Token has been expired or revoked.",
+        }),
+        { status: 400 },
+      ),
+    );
 
     await expect(
       getGoogleAccessToken({ userId, providerId: "google-analytics" }),
     ).rejects.toThrow(/refused to refresh/);
     expect(mocks.updateSet).not.toHaveBeenCalled();
+    expect(mocks.recordFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ accountRowId: grant.id, userId }),
+      "invalid_grant: Token has been expired or revoked.",
+    );
   });
 });

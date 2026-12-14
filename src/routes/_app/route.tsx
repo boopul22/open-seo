@@ -4,6 +4,7 @@ import { useHostedAuthRouteGuard } from "@/client/features/auth/useHostedAuthRou
 import { prefetchBillingAccount } from "@/client/features/billing/billingAccountQuery";
 import { FreePlanBanner } from "@/client/features/billing/FreePlanBanner";
 import { TermsUpdateBanner } from "@/client/features/auth/TermsUpdateBanner";
+import { GoogleGrantBanner } from "@/client/features/integrations/GoogleGrantBanner";
 import { PageLoading } from "@/client/components/Spinner";
 import { getLastProjectId } from "@/client/lib/active-project";
 import { AuthenticatedAppLayout } from "@/client/layout/AppShell";
@@ -46,12 +47,15 @@ function AppRouteLayout() {
       projectId={projectId}
       ready={ready}
       banner={
-        authGate.isHostedMode ? (
-          <>
-            <TermsUpdateBanner />
-            {projectId ? <FreePlanBanner /> : null}
-          </>
-        ) : undefined
+        <>
+          <GoogleGrantBanner />
+          {authGate.isHostedMode ? (
+            <>
+              <TermsUpdateBanner />
+              {projectId ? <FreePlanBanner /> : null}
+            </>
+          ) : null}
+        </>
       }
     >
       <Outlet />
