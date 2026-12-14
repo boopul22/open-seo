@@ -40,7 +40,7 @@ const inputSchema = {
     .enum(INDEXING_STATUSES)
     .optional()
     .describe(
-      "List pages with this status: indexed, not_indexed, unknown ('URL is unknown to Google'), unchecked (not inspected yet) or error (inspection failed). Omit, with no other filter, for the report only.",
+      "List pages with this status: indexed, not_indexed (includes 'URL is unknown to Google'), unchecked (not inspected yet) or error (inspection failed). Omit, with no other filter, for the report only.",
     ),
   reason: z
     .string()
@@ -207,7 +207,7 @@ export const getPageIndexingTool = {
   config: {
     title: "Get page indexing (Search Console)",
     description:
-      "Search Console's Page indexing report for the project's connected property, rebuilt from the URL Inspection API. Returns Indexed / Not indexed / URL is unknown to Google counts, 'Why pages aren't indexed' (every reason with Source: Website or Google systems, what it means, how to fix it, and its 7-day change), 'Improve page appearance', the indexed-page reasons, the daily indexed vs not indexed trend, the Crawl breakdown (last crawl recency, Page fetch, Crawled as, Crawl allowed?, Indexing allowed?) and Enhancement issues. Pass url for one page's full URL Inspection result (Discovery, Crawl, Indexing, Enhancements). Pass status, reason, pageFetch, submitted, withImpressions, enhancement, search, canonicalMismatch or changed to list the pages behind a number. OpenSEO inspects every page from the site's sitemaps and Search Analytics once a day, up to 1,800 a day per property (Google allows 2,000), so a large site fills in over several days; run_page_indexing_check starts a check now. For a live check of specific URLs, use inspect_urls. Uses no credits.",
+      "Search Console's Page indexing report for the project's connected property, rebuilt from the URL Inspection API. Returns Indexed / Not indexed counts, 'Why pages aren't indexed' (every reason with Source: Website or Google systems, what it means, how to fix it, and its 7-day change), 'Improve page appearance', the indexed-page reasons, the daily indexed vs not indexed trend, the Crawl breakdown (last crawl recency, Page fetch, Crawled as, Crawl allowed?, Indexing allowed?) and Enhancement issues. Pass url for one page's full URL Inspection result (Discovery, Crawl, Indexing, Enhancements). Pass status, reason, pageFetch, submitted, withImpressions, enhancement, search, canonicalMismatch or changed to list the pages behind a number. OpenSEO inspects every page from the site's sitemaps and Search Analytics once a day, up to 1,800 a day per property (Google allows 2,000), so a large site fills in over several days; run_page_indexing_check starts a check now. For a live check of specific URLs, use inspect_urls. Uses no credits.",
     inputSchema,
     outputSchema: z.looseObject({
       ok: z.boolean(),
@@ -268,7 +268,7 @@ export const getPageIndexingTool = {
         ? report.runProgress
           ? `The first check is running (${report.runProgress.done} of ${report.runProgress.total} URLs inspected).`
           : "No URLs inspected yet. The daily check starts within a few minutes of connecting Search Console."
-        : `${INDEXING_STATUS_LABEL.indexed} ${t.indexed} · ${INDEXING_STATUS_LABEL.not_indexed} ${t.notIndexed} · ${INDEXING_STATUS_LABEL.unknown} ${t.unknown} · ${INDEXING_STATUS_LABEL.unchecked} ${t.unchecked} · ${INDEXING_STATUS_LABEL.error} ${t.errors} (of ${t.known} known pages; ${t.inSitemap} submitted in a sitemap). Inspected ${day(t.oldestInspectedAt)} to ${day(t.newestInspectedAt)}.`,
+        : `${INDEXING_STATUS_LABEL.indexed} ${t.indexed} · ${INDEXING_STATUS_LABEL.not_indexed} ${t.notIndexed} · ${INDEXING_STATUS_LABEL.unchecked} ${t.unchecked} · ${INDEXING_STATUS_LABEL.error} ${t.errors} (of ${t.known} known pages; ${t.inSitemap} submitted in a sitemap). Inspected ${day(t.oldestInspectedAt)} to ${day(t.newestInspectedAt)}.`,
       `Google-selected canonical differs from user-declared: ${t.canonicalMismatch} · Reason changed in the last 7 days: ${t.changedThisWeek}`,
       `URL Inspection quota today: ${report.quota.usedToday} of ${report.quota.googleLimit} (Google's daily limit per property).`,
     ];
@@ -280,7 +280,6 @@ export const getPageIndexingTool = {
     for (const [title, status] of [
       ["Why pages aren't indexed", "not_indexed"],
       ["Why pages are indexed", "indexed"],
-      ["URL is unknown to Google", "unknown"],
     ] as const) {
       const rows = report.reasons.filter((r) => r.status === status);
       if (rows.length === 0) continue;
@@ -310,7 +309,7 @@ export const getPageIndexingTool = {
       );
     }
     const trend = report.trend.filter(
-      (point) => point.indexed + point.notIndexed + point.unknown > 0,
+      (point) => point.indexed + point.notIndexed > 0,
     );
     if (trend.length > 0) {
       lines.push(
@@ -320,7 +319,6 @@ export const getPageIndexingTool = {
           { header: "day", value: (r) => r.day },
           { header: "indexed", value: (r) => r.indexed },
           { header: "not indexed", value: (r) => r.notIndexed },
-          { header: "unknown to Google", value: (r) => r.unknown },
         ]),
       );
     }

@@ -34,7 +34,6 @@ import {
 const STATUS_TONE = {
   indexed: "ix-good",
   not_indexed: "ix-muted",
-  unknown: "ix-warn",
   unchecked: "ix-muted",
   error: "ix-bad-tone",
 } as const;

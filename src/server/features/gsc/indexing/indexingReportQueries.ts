@@ -139,7 +139,7 @@ async function summarizeRichResults(projectId: string) {
 }
 
 export type UrlListFilter = {
-  status?: "indexed" | "not_indexed" | "unknown" | "unchecked" | "error";
+  status?: "indexed" | "not_indexed" | "unchecked" | "error";
   coverageStates?: string[];
   coverageState?: string;
   pageFetchState?: string;

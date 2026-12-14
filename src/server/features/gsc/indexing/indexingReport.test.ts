@@ -55,7 +55,6 @@ describe("buildReasonsAndTrend", () => {
       day: "2026-12-14",
       indexed: 10,
       notIndexed: 5,
-      unknown: 0,
     });
   });
 });

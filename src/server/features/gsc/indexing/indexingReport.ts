@@ -88,7 +88,7 @@ export function buildReasonsAndTrend(input: {
 
   const days = [...new Set(input.daily.map((row) => row.day))];
   const trend = days.map((day) => {
-    const point = { day, indexed: 0, notIndexed: 0, unknown: 0 };
+    const point = { day, indexed: 0, notIndexed: 0 };
     for (const row of input.daily) {
       if (row.day !== day) continue;
       const status =
@@ -96,7 +96,6 @@ export function buildReasonsAndTrend(input: {
         reasonInfo(row.coverageState)?.status ??
         "not_indexed";
       if (status === "indexed") point.indexed += row.pages;
-      else if (status === "unknown") point.unknown += row.pages;
       else point.notIndexed += row.pages;
     }
     return point;
@@ -133,7 +132,6 @@ export function buildReasonsAndTrend(input: {
     trend,
     indexed: pagesWith("indexed"),
     notIndexed: pagesWith("not_indexed"),
-    unknown: pagesWith("unknown"),
   };
 }
 

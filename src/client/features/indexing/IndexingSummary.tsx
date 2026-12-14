@@ -28,7 +28,6 @@ const TILES: { status: IndexingStatus; label: string; tone: string }[] = [
     label: INDEXING_STATUS_LABEL.not_indexed,
     tone: "ix-muted",
   },
-  { status: "unknown", label: INDEXING_STATUS_LABEL.unknown, tone: "ix-warn" },
   {
     status: "unchecked",
     label: INDEXING_STATUS_LABEL.unchecked,
@@ -48,7 +47,6 @@ export function SummaryPanel({
   const value: Record<IndexingStatus, number> = {
     indexed: t.indexed,
     not_indexed: t.notIndexed,
-    unknown: t.unknown,
     unchecked: t.unchecked,
     error: t.errors,
   };
@@ -125,92 +123,78 @@ export function TrendPanel({ report }: { report: IndexingReport }) {
       />
       {points.length < 2 ? (
         <p className="ix-meta ix-pad">
-          The trend builds up from today: one point per daily check.
+          The trend starts with the second daily check: one point per day.
         </p>
-      ) : null}
-      <div
-        className="ix-chart"
-        role="img"
-        aria-label={`Indexed and not indexed pages per day, ${points.length} days.`}
-      >
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart
-            data={points}
-            margin={{ top: 12, right: 16, bottom: 0, left: 0 }}
-          >
-            <CartesianGrid vertical={false} stroke="var(--o-line)" />
-            <XAxis
-              dataKey="day"
-              tickFormatter={(day: string) => shortDay(day)}
-              tickLine={false}
-              axisLine={false}
-              minTickGap={24}
-              tick={{ fill: "var(--o-ink-3)", fontSize: 12 }}
-            />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              width={56}
-              allowDecimals={false}
-              tick={{ fill: "var(--o-ink-3)", fontSize: 12 }}
-              tickFormatter={(n: number) => fmtInt(n)}
-            />
-            <Tooltip
-              cursor={{ stroke: "var(--o-line)" }}
-              content={({ active, label }) => {
-                const point = points.find((p) => p.day === label);
-                if (!active || !point) return null;
-                return (
-                  <div className="ix-tip">
-                    <span className="ix-tip-date">{shortDay(point.day)}</span>
-                    <span>
-                      <i className="ix-dot ix-good" /> Indexed{" "}
-                      <b className="o-tnum">{fmtInt(point.indexed)}</b>
-                    </span>
-                    <span>
-                      <i className="ix-dot ix-muted" /> Not indexed{" "}
-                      <b className="o-tnum">{fmtInt(point.notIndexed)}</b>
-                    </span>
-                    {point.unknown > 0 ? (
+      ) : (
+        <div
+          className="ix-chart"
+          role="img"
+          aria-label={`Indexed and not indexed pages per day, ${points.length} days.`}
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart
+              data={points}
+              margin={{ top: 12, right: 16, bottom: 0, left: 0 }}
+            >
+              <CartesianGrid vertical={false} stroke="var(--o-line)" />
+              <XAxis
+                dataKey="day"
+                tickFormatter={(day: string) => shortDay(day)}
+                tickLine={false}
+                axisLine={false}
+                minTickGap={24}
+                tick={{ fill: "var(--o-ink-3)", fontSize: 12 }}
+              />
+              <YAxis
+                tickLine={false}
+                axisLine={false}
+                width={56}
+                allowDecimals={false}
+                tick={{ fill: "var(--o-ink-3)", fontSize: 12 }}
+                tickFormatter={(n: number) => fmtInt(n)}
+              />
+              <Tooltip
+                cursor={{ stroke: "var(--o-line)" }}
+                content={({ active, label }) => {
+                  const point = points.find((p) => p.day === label);
+                  if (!active || !point) return null;
+                  return (
+                    <div className="ix-tip">
+                      <span className="ix-tip-date">{shortDay(point.day)}</span>
                       <span>
-                        <i className="ix-dot ix-warn" /> Unknown{" "}
-                        <b className="o-tnum">{fmtInt(point.unknown)}</b>
+                        <i className="ix-dot ix-good" /> Indexed{" "}
+                        <b className="o-tnum">{fmtInt(point.indexed)}</b>
                       </span>
-                    ) : null}
-                  </div>
-                );
-              }}
-            />
-            <Area
-              type="monotone"
-              dataKey="notIndexed"
-              stackId="pages"
-              stroke="var(--o-ink-3)"
-              fill="var(--o-ink-3)"
-              fillOpacity={0.18}
-              isAnimationActive={false}
-            />
-            <Area
-              type="monotone"
-              dataKey="unknown"
-              stackId="pages"
-              stroke="var(--o-warn)"
-              fill="var(--o-warn)"
-              fillOpacity={0.18}
-              isAnimationActive={false}
-            />
-            <Area
-              type="monotone"
-              dataKey="indexed"
-              stackId="pages"
-              stroke="var(--o-good)"
-              fill="var(--o-good)"
-              fillOpacity={0.22}
-              isAnimationActive={false}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
+                      <span>
+                        <i className="ix-dot ix-muted" /> Not indexed{" "}
+                        <b className="o-tnum">{fmtInt(point.notIndexed)}</b>
+                      </span>
+                    </div>
+                  );
+                }}
+              />
+              <Area
+                type="monotone"
+                dataKey="notIndexed"
+                stackId="pages"
+                stroke="var(--o-ink-3)"
+                fill="var(--o-ink-3)"
+                fillOpacity={0.18}
+                isAnimationActive={false}
+              />
+              <Area
+                type="monotone"
+                dataKey="indexed"
+                stackId="pages"
+                stroke="var(--o-good)"
+                fill="var(--o-good)"
+                fillOpacity={0.22}
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
     </Panel>
   );
 }

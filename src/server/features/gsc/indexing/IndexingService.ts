@@ -199,7 +199,6 @@ async function getReport(scope: ProjectScope) {
       unchecked: totals.total - totals.inspected,
       indexed: built.indexed,
       notIndexed: built.notIndexed,
-      unknown: built.unknown,
       errors: totals.errors,
       withImpressions: totals.withImpressions,
       canonicalMismatch: totals.canonicalMismatch,

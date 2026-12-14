@@ -5,7 +5,6 @@
 export const INDEXING_STATUSES = [
   "indexed",
   "not_indexed",
-  "unknown",
   "unchecked",
   "error",
 ] as const;
@@ -17,7 +16,6 @@ export type IndexingStatus = (typeof INDEXING_STATUSES)[number];
 export const INDEXING_STATUS_LABEL: Record<IndexingStatus, string> = {
   indexed: "Indexed",
   not_indexed: "Not indexed",
-  unknown: "URL is unknown to Google",
   unchecked: "Not inspected yet",
   error: "Inspection failed",
 };
@@ -111,7 +109,7 @@ export function sitemapStatus(sitemap: {
 export type ReasonSource = "Website" | "Google systems";
 
 type ReasonInfo = {
-  status: "indexed" | "not_indexed" | "unknown";
+  status: "indexed" | "not_indexed";
   source: ReasonSource;
   // Indexed, but Search Console lists it under "Improve page appearance".
   appearance?: boolean;
@@ -259,8 +257,9 @@ const REASONS: Record<string, ReasonInfo> = {
       "In your sitemap, but Google treats another URL as the main version.",
     fix: "List only canonical URLs in the sitemap, or set this page's canonical explicitly.",
   },
+  // Search Console counts these under "Why pages aren't indexed".
   "url is unknown to google": {
-    status: "unknown",
+    status: "not_indexed",
     source: "Google systems",
     meaning: "Google has never seen this URL.",
     fix: "Link to it from crawled pages, add it to your sitemap, or request indexing in Search Console.",

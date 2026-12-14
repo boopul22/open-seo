@@ -46,7 +46,10 @@ function Change({ value }: { value: number | null }) {
   );
 }
 
-function reasonColumns(withSource: boolean): GridColumn<Reason>[] {
+function reasonColumns(
+  withSource: boolean,
+  withHistory: boolean,
+): GridColumn<Reason>[] {
   return [
     {
       id: "reason",
@@ -69,23 +72,28 @@ function reasonColumns(withSource: boolean): GridColumn<Reason>[] {
           },
         ]
       : []),
-    {
-      id: "trend",
-      header: "Trend",
-      width: "96px",
-      hideBelow: 860,
-      help: "Affected pages per day, last 30 days",
-      cell: (row) => <Sparkline values={row.trend} />,
-    },
-    {
-      id: "change",
-      header: "7 days",
-      width: "72px",
-      align: "end",
-      hideBelow: 640,
-      help: "Change in affected pages since a week ago",
-      cell: (row) => <Change value={row.changeWeek} />,
-    },
+    // Trend and weekly change need more than one daily check.
+    ...(withHistory
+      ? ([
+          {
+            id: "trend",
+            header: "Trend",
+            width: "96px",
+            hideBelow: 860,
+            help: "Affected pages per day, last 30 days",
+            cell: (row) => <Sparkline values={row.trend} />,
+          },
+          {
+            id: "change",
+            header: "7 days",
+            width: "72px",
+            align: "end",
+            hideBelow: 640,
+            help: "Change in affected pages since a week ago",
+            cell: (row) => <Change value={row.changeWeek} />,
+          },
+        ] satisfies GridColumn<Reason>[])
+      : []),
     {
       id: "sitemap",
       header: "Submitted",
@@ -108,17 +116,19 @@ function ReasonGrid({
   label,
   rows,
   withSource,
+  withHistory,
   onShow,
 }: {
   label: string;
   rows: Reason[];
   withSource: boolean;
+  withHistory: boolean;
   onShow: OnShow;
 }) {
   return (
     <DataGrid
       label={label}
-      columns={reasonColumns(withSource)}
+      columns={reasonColumns(withSource, withHistory)}
       rows={rows}
       getRowId={(row) => row.coverageState}
       onRowOpen={(row) =>
@@ -136,9 +146,7 @@ export function NotIndexedPanel({
   report: IndexingReport;
   onShow: OnShow;
 }) {
-  const rows = report.reasons.filter(
-    (r) => r.status === "not_indexed" || r.status === "unknown",
-  );
+  const rows = report.reasons.filter((r) => r.status === "not_indexed");
   return (
     <Panel>
       <PanelHead
@@ -157,6 +165,7 @@ export function NotIndexedPanel({
           label="Reasons pages aren't indexed"
           rows={rows}
           withSource
+          withHistory={report.trend.length > 1}
           onShow={onShow}
         />
       )}
@@ -184,6 +193,7 @@ export function AppearancePanel({
         label="Indexed pages whose appearance can improve"
         rows={rows}
         withSource
+        withHistory={report.trend.length > 1}
         onShow={onShow}
       />
     </Panel>
@@ -212,6 +222,7 @@ export function IndexedPanel({
         label="Indexed pages"
         rows={rows}
         withSource={false}
+        withHistory={report.trend.length > 1}
         onShow={onShow}
       />
     </Panel>
