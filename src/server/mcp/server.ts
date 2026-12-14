@@ -128,6 +128,11 @@ import {
 import { whoamiTool } from "@/server/mcp/tools/whoami";
 import { getActivityLogTool } from "@/server/mcp/tools/get-activity-log";
 import { getPageSpeedTool } from "@/server/mcp/tools/get-page-speed";
+import { getPageIndexingTool } from "@/server/mcp/tools/get-page-indexing";
+import {
+  getSearchConsoleSitemapsTool,
+  runPageIndexingCheckTool,
+} from "@/server/mcp/tools/page-indexing-actions";
 import { getWebVitalsTool } from "@/server/mcp/tools/get-web-vitals";
 import { explorePromptTool } from "@/server/mcp/tools/explore-prompt";
 import { registerWidgetResource } from "@/server/mcp/widget-resource";
@@ -321,6 +326,9 @@ export function registerOpenSeoTools(
   register(setSearchConsoleSiteTool);
   register(getSearchConsolePerformanceTool);
   register(inspectUrlsTool);
+  register(getPageIndexingTool);
+  register(getSearchConsoleSitemapsTool);
+  register(runPageIndexingCheckTool);
   register(submitIndexNowUrlsTool);
   register(listGoogleAnalyticsPropertiesTool);
   register(setGoogleAnalyticsPropertyTool);

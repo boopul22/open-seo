@@ -29,6 +29,7 @@ import {
   type GscConnection,
 } from "@/server/features/gsc/repositories/GscConnectionRepository";
 import { DashboardCacheService } from "@/server/features/dashboard/services/DashboardCacheService";
+import { IndexingService } from "@/server/features/gsc/indexing/IndexingService";
 import type {
   GscSearchAnalyticsRequest,
   GscSearchAnalyticsRow,
@@ -210,6 +211,13 @@ async function setSite(input: {
   } catch {
     connectedAccountEmail = null;
   }
+  // Page indexing results belong to the property they were read from.
+  const previous = await GscConnectionRepository.getByProjectId(
+    input.projectId,
+  );
+  if (previous && previous.siteUrl !== input.siteUrl) {
+    await IndexingService.deleteProjectData(input.projectId);
+  }
   return GscConnectionRepository.upsert({
     projectId: input.projectId,
     organizationId: input.organizationId,
@@ -223,6 +231,7 @@ async function setSite(input: {
 async function disconnect(input: { projectId: string }): Promise<void> {
   await GscConnectionRepository.deleteByProjectId(input.projectId);
   await DashboardCacheService.deleteGscCache(input.projectId);
+  await IndexingService.deleteProjectData(input.projectId);
 }
 
 /** Pass-through of GSC `searchAnalytics.query` for a project's connected property. */

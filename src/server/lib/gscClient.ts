@@ -64,8 +64,38 @@ export type UrlInspectionResult = {
     referringUrls?: string[];
   };
   mobileUsabilityResult?: { verdict?: string };
-  richResultsResult?: { verdict?: string };
+  richResultsResult?: {
+    verdict?: string;
+    detectedItems?: Array<{
+      richResultType?: string;
+      items?: Array<{
+        name?: string;
+        issues?: Array<{ issueMessage?: string; severity?: string }>;
+      }>;
+    }>;
+  };
+  ampResult?: {
+    verdict?: string;
+    ampUrl?: string;
+    pageFetchState?: string;
+    indexingState?: string;
+    issues?: Array<{ issueMessage?: string; severity?: string }>;
+  };
   inspectionResultLink?: string;
+};
+
+/** Webmasters API `sitemaps` resource. `contents[].indexed` is deprecated
+ *  by Google and left out. */
+export type GscSitemap = {
+  path: string;
+  type?: string;
+  lastSubmitted?: string;
+  lastDownloaded?: string;
+  isPending?: boolean;
+  isSitemapsIndex?: boolean;
+  warnings?: string;
+  errors?: string;
+  contents?: Array<{ type?: string; submitted?: string }>;
 };
 
 function messageForStatus(status: number, body: string): string {
@@ -195,6 +225,15 @@ export function createGscClient(opts: {
         { method: "POST", body },
       );
       return data.rows ?? [];
+    },
+
+    /** Webmasters API `sitemaps.list`: the sitemaps submitted for the
+     *  property, with Google's last read and error counts. */
+    async listSitemaps(siteUrl: string): Promise<GscSitemap[]> {
+      const data = await request<{ sitemap?: GscSitemap[] }>(
+        `${GSC_API_BASE}/sites/${encodeURIComponent(siteUrl)}/sitemaps`,
+      );
+      return data.sitemap ?? [];
     },
 
     /** URL Inspection API `urlInspection.index.inspect`. This lives on a

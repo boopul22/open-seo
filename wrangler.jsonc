@@ -53,6 +53,11 @@
       "binding": "WEB_VITALS_WORKFLOW",
       "class_name": "WebVitalsWorkflow",
     },
+    {
+      "name": "gsc-indexing-workflow",
+      "binding": "GSC_INDEXING_WORKFLOW",
+      "class_name": "IndexingWorkflow",
+    },
   ],
   // Durable Object backing the SAM in-app agent (Agents SDK AIChatAgent). One
   // instance per chat session; messages persist in the DO's SQLite.

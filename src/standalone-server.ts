@@ -16,3 +16,4 @@ export { LocalRankWorkflow, RankCheckWorkflow, default } from "./server";
 // in wrangler.standalone.json), with the legacy-import RPC added.
 export { StandaloneSamChatAgent as SamChatAgent } from "./server/standalone/SamChatAgent";
 export { AiVisibilityWorkflow } from "./server/workflows/AiVisibilityWorkflow";
+export { IndexingWorkflow } from "./server/workflows/IndexingWorkflow";

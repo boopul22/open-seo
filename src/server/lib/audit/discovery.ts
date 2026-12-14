@@ -283,13 +283,15 @@ export async function discoverUrls(
   origin: string,
   maxPages = 50,
   access?: CrawlerAccess | null,
+  // Sitemaps found elsewhere, such as those submitted in Search Console.
+  extraSitemapUrls: string[] = [],
 ): Promise<{ urls: string[]; robotsText: string | null }> {
   const waitForRateLimit = createRateLimitWait();
   const robotsText = await fetchRobotsTxtText(origin, access, waitForRateLimit);
   const robots = parseRobotsTxt(origin, robotsText);
 
   // Collect sitemap URLs: from robots.txt + default location
-  const sitemapSources = new Set(robots.sitemapUrls);
+  const sitemapSources = new Set([...robots.sitemapUrls, ...extraSitemapUrls]);
   sitemapSources.add(`${origin}/sitemap.xml`);
 
   const maxDiscoveredUrls = Math.min(Math.max(maxPages * 20, 500), 50_000);

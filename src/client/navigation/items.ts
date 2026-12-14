@@ -4,6 +4,7 @@ import {
   BrainIcon,
   ChartLineIcon,
   ClipboardTextIcon,
+  FileMagnifyingGlassIcon,
   FileTextIcon,
   GlobeIcon,
   SquaresFourIcon,
@@ -50,6 +51,11 @@ const projectNavItems = [
     to: "/p/$projectId/search-performance" as const,
     label: "GSC Insights",
     icon: GoogleGlyphMuted,
+  },
+  {
+    to: "/p/$projectId/indexing" as const,
+    label: "Page indexing",
+    icon: FileMagnifyingGlassIcon,
   },
   {
     to: "/p/$projectId/web-vitals" as const,
@@ -156,6 +162,7 @@ export function getProjectNavGroups(projectId: string) {
       label: "My Site",
       items: [
         byPath("/p/$projectId/search-performance"),
+        byPath("/p/$projectId/indexing"),
         byPath("/p/$projectId/rank-tracking"),
         byPath("/p/$projectId/local-seo"),
         byPath("/p/$projectId/saved"),

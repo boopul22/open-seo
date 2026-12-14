@@ -11,6 +11,7 @@
 @import "./optic/backlinks.css";
 @import "./optic/audit.css";
 @import "./optic/web-vitals.css";
+@import "./optic/indexing.css";
 @import "./optic/ai-visibility.css";
 @import "./optic/prompt-explorer.css";
 @import "./optic/reports.css";

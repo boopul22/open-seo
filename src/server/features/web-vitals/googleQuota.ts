@@ -1,4 +1,4 @@
-import { lt, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { googleApiUsage } from "@/db/schema";
 
@@ -72,4 +72,40 @@ export async function takeGoogleQuota(api: GoogleApi): Promise<void> {
       throw new GoogleDailyQuotaError();
     }
   }
+}
+
+// URL Inspection allows 2,000 calls a day per Search Console property. The
+// daily page indexing check stops at this, leaving the rest for inspections
+// asked for by hand (the inspect_urls tool, Inspect now on a page).
+export const URL_INSPECTION_DAILY_BUDGET = 1_800;
+
+function inspectionApi(siteUrl: string) {
+  return `gsc-inspect:${siteUrl}`;
+}
+
+/** URL inspections already counted today (UTC) for a property. */
+export async function readUrlInspectionUsage(siteUrl: string) {
+  const [row] = await db
+    .select({ count: googleApiUsage.count })
+    .from(googleApiUsage)
+    .where(
+      and(
+        eq(googleApiUsage.api, inspectionApi(siteUrl)),
+        eq(googleApiUsage.period, new Date().toISOString().slice(0, 10)),
+      ),
+    )
+    .limit(1);
+  return row?.count ?? 0;
+}
+
+/**
+ * Counts one URL inspection for the property; false once today's budget is
+ * spent. Old days are dropped with the minute counters above.
+ */
+export async function takeUrlInspectionQuota(
+  siteUrl: string,
+  budget = URL_INSPECTION_DAILY_BUDGET,
+): Promise<boolean> {
+  const today = new Date().toISOString().slice(0, 10);
+  return (await increment(inspectionApi(siteUrl), today)) <= budget;
 }

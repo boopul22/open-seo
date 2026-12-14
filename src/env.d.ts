@@ -90,6 +90,10 @@ declare namespace Cloudflare {
       // oxlint-disable-next-line typescript-eslint/consistent-type-imports -- preserve ambient Env augmentation
       import("./server/workflows/WebVitalsWorkflow").WebVitalsPayload
     >;
+    GSC_INDEXING_WORKFLOW: Workflow<
+      // oxlint-disable-next-line typescript-eslint/consistent-type-imports -- preserve ambient Env augmentation
+      import("./server/workflows/IndexingWorkflow").IndexingPayload
+    >;
     // Sign in with ChatGPT (hosted only, optional). The client ID is public
     // and inlined into the client build, which shows the button only when it
     // is set. Only a client OpenAI registered as confidential has a secret.

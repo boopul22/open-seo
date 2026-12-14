@@ -1,5 +1,13 @@
 import { sql } from "drizzle-orm";
-import { index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import { organization } from "./better-auth-schema";
 import { projects } from "./app.schema";
 
@@ -34,5 +42,114 @@ export const gscConnections = pgTable(
     // One selected property per project in v1; switching replaces the row.
     uniqueIndex("gsc_connections_project_idx").on(table.projectId),
     index("gsc_connections_organization_idx").on(table.organizationId),
+  ],
+);
+
+// Postgres mirror of the page indexing tables. Column notes: see
+// ../gsc.schema.ts.
+export const gscIndexingUrls = pgTable(
+  "gsc_indexing_urls",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    inSitemap: boolean("in_sitemap").notNull().default(false),
+    clicks: integer("clicks").notNull().default(0),
+    impressions: integer("impressions").notNull().default(0),
+    firstSeenAt: text("first_seen_at").notNull().default(isoNow),
+    lastSeenAt: text("last_seen_at").notNull().default(isoNow),
+    inspectedAt: text("inspected_at"),
+    inspectError: text("inspect_error"),
+    verdict: text("verdict"),
+    coverageState: text("coverage_state"),
+    robotsTxtState: text("robots_txt_state"),
+    indexingState: text("indexing_state"),
+    pageFetchState: text("page_fetch_state"),
+    lastCrawlTime: text("last_crawl_time"),
+    crawledAs: text("crawled_as"),
+    googleCanonical: text("google_canonical"),
+    userCanonical: text("user_canonical"),
+    richResultsVerdict: text("rich_results_verdict"),
+    inspectionLink: text("inspection_link"),
+    previousCoverageState: text("previous_coverage_state"),
+    coverageChangedAt: text("coverage_changed_at"),
+    result: text("result"),
+  },
+  (table) => [
+    uniqueIndex("gsc_indexing_urls_project_url_idx").on(
+      table.projectId,
+      table.url,
+    ),
+    index("gsc_indexing_urls_project_state_idx").on(
+      table.projectId,
+      table.coverageState,
+    ),
+    index("gsc_indexing_urls_project_inspected_idx").on(
+      table.projectId,
+      table.inspectedAt,
+    ),
+  ],
+);
+
+export const gscIndexingRuns = pgTable(
+  "gsc_indexing_runs",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    trigger: text("trigger", { enum: ["schedule", "manual"] }).notNull(),
+    status: text("status", { enum: ["running", "completed", "failed"] })
+      .notNull()
+      .default("running"),
+    errorMessage: text("error_message"),
+    urlsKnown: integer("urls_known"),
+    urlsInspected: integer("urls_inspected").notNull().default(0),
+    urlsPlanned: integer("urls_planned"),
+    startedAt: text("started_at").notNull().default(isoNow),
+    completedAt: text("completed_at"),
+  },
+  (table) => [
+    index("gsc_indexing_runs_project_idx").on(table.projectId, table.startedAt),
+  ],
+);
+
+export const gscIndexingDaily = pgTable(
+  "gsc_indexing_daily",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    coverageState: text("coverage_state").notNull(),
+    pages: integer("pages").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.day, table.coverageState] }),
+  ],
+);
+
+export const gscIndexingRichResults = pgTable(
+  "gsc_indexing_rich_results",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    urlId: text("url_id")
+      .notNull()
+      .references(() => gscIndexingUrls.id, { onDelete: "cascade" }),
+    richResultType: text("rich_result_type").notNull(),
+    severity: text("severity"),
+    issueMessage: text("issue_message"),
+  },
+  (table) => [
+    index("gsc_indexing_rich_results_project_idx").on(
+      table.projectId,
+      table.richResultType,
+    ),
+    index("gsc_indexing_rich_results_url_idx").on(table.urlId),
   ],
 );

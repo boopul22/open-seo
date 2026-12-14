@@ -275,6 +275,7 @@ export { RankCheckWorkflow } from "./server/workflows/RankCheckWorkflow";
 export { AiVisibilityWorkflow } from "./server/workflows/AiVisibilityWorkflow";
 export { LocalRankWorkflow } from "./server/workflows/LocalRankWorkflow";
 export { WebVitalsWorkflow } from "./server/workflows/WebVitalsWorkflow";
+export { IndexingWorkflow } from "./server/workflows/IndexingWorkflow";
 // Durable Object class for the SAM in-app agent (Agents SDK).
 export { SamChatAgent } from "./server/features/sam/SamChatAgent";
 
@@ -375,6 +376,13 @@ export default {
         await runScheduledAiVisibility();
       }),
       withPgClient(() => sendFirstAuditEmails()),
+      // Daily page indexing check of each Search Console property, started
+      // a few projects per tick (IndexingService.runDue).
+      withPgClient(async () => {
+        const { IndexingService } =
+          await import("@/server/features/gsc/indexing/IndexingService");
+        await IndexingService.runDue();
+      }),
     ]);
     for (const result of checks)
       if (result.status === "rejected") throw result.reason;

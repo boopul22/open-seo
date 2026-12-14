@@ -80,6 +80,11 @@ import {
   getSearchConsolePerformanceTool,
   inspectUrlsTool,
 } from "@/server/mcp/tools/search-console-tools";
+import { getPageIndexingTool } from "@/server/mcp/tools/get-page-indexing";
+import {
+  getSearchConsoleSitemapsTool,
+  runPageIndexingCheckTool,
+} from "@/server/mcp/tools/page-indexing-actions";
 import { whoamiTool } from "@/server/mcp/tools/whoami";
 import { explorePromptTool } from "@/server/mcp/tools/explore-prompt";
 import { scrapeTools } from "@/server/features/sam/samScrapeTools";
@@ -364,6 +369,9 @@ export function buildSamMcpTools(
     get_keyword_metrics: adaptTool(getKeywordMetricsTool),
     get_search_console_performance: adaptTool(getSearchConsolePerformanceTool),
     inspect_urls: adaptTool(inspectUrlsTool),
+    get_page_indexing: adaptTool(getPageIndexingTool),
+    get_search_console_sitemaps: adaptTool(getSearchConsoleSitemapsTool),
+    run_page_indexing_check: adaptTool(runPageIndexingCheckTool),
     // Unconditional like the MCP server's registrations — the GA4 launch gate
     // was removed in #505.
     get_google_analytics_organic_landing_pages: adaptObjectTool(

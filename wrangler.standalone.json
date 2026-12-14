@@ -28,6 +28,11 @@
       "binding": "WEB_VITALS_WORKFLOW",
       "name": "web-vitals-workflow",
       "class_name": "WebVitalsWorkflow"
+    },
+    {
+      "binding": "GSC_INDEXING_WORKFLOW",
+      "name": "gsc-indexing-workflow",
+      "class_name": "IndexingWorkflow"
     }
   ],
   "durable_objects": {

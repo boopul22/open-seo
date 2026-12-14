@@ -22,6 +22,7 @@ const CHANGE_TOOLS = new Set([
   "remove_saved_keywords",
   "run_ai_visibility_check",
   "run_rank_tracker",
+  "run_page_indexing_check",
   "run_site_audit",
   "save_ai_visibility_tracker",
   "save_keywords",
