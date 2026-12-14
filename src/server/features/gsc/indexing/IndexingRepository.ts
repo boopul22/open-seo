@@ -144,12 +144,14 @@ async function listConnectedProjects() {
 }
 
 async function pruneOldRuns(projectId: string, keep: number) {
-  const old = await db
+  // OFFSET without LIMIT is invalid in SQLite, and a project holds only a
+  // few dozen runs (pruned after each), so the cut is made here.
+  const runs = await db
     .select({ id: gscIndexingRuns.id })
     .from(gscIndexingRuns)
     .where(eq(gscIndexingRuns.projectId, projectId))
-    .orderBy(desc(gscIndexingRuns.startedAt))
-    .offset(keep);
+    .orderBy(desc(gscIndexingRuns.startedAt));
+  const old = runs.slice(keep);
   if (old.length === 0) return;
   await db.delete(gscIndexingRuns).where(
     inArray(
