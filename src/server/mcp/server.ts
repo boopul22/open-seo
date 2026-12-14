@@ -133,6 +133,7 @@ import {
   getSearchConsoleSitemapsTool,
   runPageIndexingCheckTool,
 } from "@/server/mcp/tools/page-indexing-actions";
+import { getPageIndexingOverviewTool } from "@/server/mcp/tools/get-page-indexing-overview";
 import { getWebVitalsTool } from "@/server/mcp/tools/get-web-vitals";
 import { explorePromptTool } from "@/server/mcp/tools/explore-prompt";
 import { registerWidgetResource } from "@/server/mcp/widget-resource";
@@ -341,6 +342,7 @@ export function registerOpenSeoTools(
   register(setSearchConsoleSiteTool);
   register(getSearchConsolePerformanceTool);
   register(inspectUrlsTool);
+  register(getPageIndexingOverviewTool);
   register(getPageIndexingTool);
   register(getSearchConsoleSitemapsTool);
   register(runPageIndexingCheckTool);

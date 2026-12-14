@@ -85,6 +85,7 @@ import {
   getSearchConsoleSitemapsTool,
   runPageIndexingCheckTool,
 } from "@/server/mcp/tools/page-indexing-actions";
+import { getPageIndexingOverviewTool } from "@/server/mcp/tools/get-page-indexing-overview";
 import { whoamiTool } from "@/server/mcp/tools/whoami";
 import { explorePromptTool } from "@/server/mcp/tools/explore-prompt";
 import { scrapeTools } from "@/server/features/sam/samScrapeTools";
@@ -369,6 +370,7 @@ export function buildSamMcpTools(
     get_keyword_metrics: adaptTool(getKeywordMetricsTool),
     get_search_console_performance: adaptTool(getSearchConsolePerformanceTool),
     inspect_urls: adaptTool(inspectUrlsTool),
+    get_page_indexing_overview: adaptTool(getPageIndexingOverviewTool),
     get_page_indexing: adaptTool(getPageIndexingTool),
     get_search_console_sitemaps: adaptTool(getSearchConsoleSitemapsTool),
     run_page_indexing_check: adaptTool(runPageIndexingCheckTool),

@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { IndexingService } from "@/server/features/gsc/indexing/IndexingService";
-import { buildProjectMeta } from "@/server/mcp/context";
+import { ProjectService } from "@/server/features/projects/services/ProjectService";
+import { buildProjectMeta, type ToolContext } from "@/server/mcp/context";
 import { mcpResponse } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
 import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import { projectIdSchema } from "@/server/mcp/schemas";
 import { formatMcpTable } from "@/server/mcp/table";
+import { buildDashboardUrl } from "@/server/mcp/urls";
 import { gscLabel, sitemapStatus } from "@/shared/gsc-indexing";
 
 const inputSchema = { projectId: projectIdSchema } as const;
@@ -92,21 +94,19 @@ const RUN_MESSAGES = {
   busy: "Many Page indexing checks are running right now. Try again in a few minutes.",
 } as const;
 
-export const runPageIndexingCheckTool = {
-  name: "run_page_indexing_check",
-  config: {
-    title: "Run page indexing check (Search Console)",
-    description:
-      "Starts a Page indexing check now instead of waiting for the daily one: rereads the site's sitemaps and Search Analytics pages and inspects the pages due with the URL Inspection API, within the property's daily quota (Google allows 2,000 inspections a day; the daily check uses up to 1,800). Returns at once; read the result with get_page_indexing. Uses no credits.",
-    inputSchema,
-    outputSchema,
-    annotations: {
-      readOnlyHint: false,
-      openWorldHint: false,
-      destructiveHint: false,
-    },
-  },
-  handler: withMcpProjectAuth(async (args: Args, context) => {
+const runInputSchema = {
+  projectId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "The project to check. Omit to start a check for every project connected to Search Console.",
+    ),
+} as const;
+type RunArgs = z.infer<z.ZodObject<typeof runInputSchema>>;
+
+const runOne = withMcpProjectAuth(
+  async (args: { projectId: string }, context) => {
     const meta = buildProjectMeta(
       context,
       args.projectId,
@@ -124,5 +124,64 @@ export const runPageIndexingCheckTool = {
         status: outcome.status,
       },
     });
-  }),
+  },
+);
+
+/** Every project the caller can see, one check each. */
+async function runAll(context: ToolContext) {
+  const projects = await ProjectService.listProjects(context.auth);
+  const outcomes = [];
+  for (const project of projects) {
+    const outcome = await IndexingService.runNow({
+      projectId: project.id,
+      organizationId: context.auth.organizationId,
+    });
+    outcomes.push({
+      projectId: project.id,
+      site: project.domain ?? project.name,
+      status: outcome.status,
+    });
+  }
+  const started = outcomes.filter((row) => row.status === "started").length;
+  return mcpResponse({
+    text: [
+      `Started ${started} Page indexing check${started === 1 ? "" : "s"}. Each reads its sitemaps and Search Analytics pages, then inspects the pages due within the property's daily quota. Read the results with get_page_indexing_overview in a few minutes.`,
+      formatMcpTable(outcomes, [
+        { header: "site", value: (r) => r.site },
+        {
+          header: "result",
+          value: (r) =>
+            r.status === "started"
+              ? "started"
+              : r.status === "already_running"
+                ? "already running"
+                : r.status === "not_connected"
+                  ? "Search Console not connected"
+                  : "busy, try again in a few minutes",
+        },
+      ]),
+    ].join("\n"),
+    meta: { url: buildDashboardUrl(context.auth.baseUrl, "/") },
+    structuredContent: { ok: started > 0, outcomes },
+  });
+}
+
+export const runPageIndexingCheckTool = {
+  name: "run_page_indexing_check",
+  config: {
+    title: "Run page indexing check (Search Console)",
+    description:
+      "Starts a Page indexing check now instead of waiting for the daily one, for one project or, with projectId omitted, every project connected to Search Console: rereads each site's sitemaps and Search Analytics pages and inspects the pages due with the URL Inspection API, within the property's daily quota (Google allows 2,000 inspections a day; the daily check uses up to 1,800). Returns at once; read the results with get_page_indexing_overview or get_page_indexing. Uses no credits.",
+    inputSchema: runInputSchema,
+    outputSchema,
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: false,
+    },
+  },
+  handler: (args: RunArgs, context: ToolContext) =>
+    args.projectId
+      ? runOne({ projectId: args.projectId }, context)
+      : runAll(context),
 };
